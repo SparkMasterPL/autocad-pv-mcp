@@ -1,0 +1,33 @@
+{
+  "limits": {
+    "voc_cold_mv": 49000,
+    "vmp_min_mv": 31500,
+    "vmp_max_mv": 40800,
+    "imp_max_ma": 13600,
+    "isc_design_ma": 15200,
+    "dc_ceiling_mv": 1000000,
+    "mppt_min_mv": 395000,
+    "mppt_max_mv": 850000,
+    "input_max_ma": 16000,
+    "input_isc_max_ma": 20000,
+    "dc_capacity_wp": 20000,
+    "trackers": 2,
+    "envelope_width_mm": 1200,
+    "envelope_height_mm": 800,
+    "route_clearance_mm": 120
+  },
+  "candidates": [
+    {
+      "x_mm": 2000,
+      "y_mm": 550
+    },
+    {
+      "x_mm": 10000,
+      "y_mm": 550
+    },
+    {
+      "x_mm": 18500,
+      "y_mm": 550
+    }
+  ]
+}

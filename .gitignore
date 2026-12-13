@@ -14,3 +14,5 @@
 !/tests/test_*.py
 !/examples/*.py
 !/examples/preview.svg
+!/examples/dc-input.json
+!/examples/dc-plan.svg

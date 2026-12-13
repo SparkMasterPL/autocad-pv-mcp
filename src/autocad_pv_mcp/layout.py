@@ -33,6 +33,7 @@ class Layout:
     width: int
     height: int
     origins: tuple[tuple[float, float], ...]
+    clearances: tuple[int, int, int, int]
 
     def summary(self):
         return dict(orientation=self.orientation, modules=len(self.origins),
@@ -92,5 +93,6 @@ def compare(site, short_mm, long_mm, module_wp, edge_mm, exclusion_mm, gap_x_mm,
                             keep.append((x, y))
                     if len(keep) > len(best):
                         best = keep
-        results.append(Layout(site, label, module_wp, w, h, tuple(best)))
+        results.append(Layout(site, label, module_wp, w, h, tuple(best),
+                              (edge_mm, exclusion_mm, gap_x_mm, gap_y_mm)))
     return sorted(results, key=lambda a: -len(a.origins))

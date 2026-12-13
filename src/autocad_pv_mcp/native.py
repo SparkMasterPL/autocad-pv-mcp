@@ -15,12 +15,24 @@ _Y
 """
 
 
-def check_result(raw, plan):
+EXTRA = """(defun pvn (layer kind / s) (setq s (ssget "_X" (list (cons 0 kind) (cons 8 layer)))) (if s (sslength s) 0))
+(princ (strcat "PVMCP_DC=" (itoa (pvc "PV-INV")) "," (itoa (pvn "PV-STRING" "LWPOLYLINE")) "," (itoa (pvn "PV-RUN" "LWPOLYLINE")) "," (itoa (pvn "PV-ID" "TEXT")) "!"))
+"""
+DC_CHECK = CHECK.replace("_.QUIT", EXTRA + "_.QUIT")
+
+
+def check_result(raw, plan, dc=None):
     text = raw.decode("utf-16-le", errors="replace") if b"\x00" in raw else raw.decode("ascii", "replace")
     matches = re.findall(r"PVMCP_RESULT=(\d+),(\d+),(\d+),(\d+)!", text)
     expected = (4, 1, len(plan.site.keepouts), len(plan.origins))
     if not matches or any(tuple(map(int, row)) != expected for row in matches):
         raise ValueError("DWG readback mismatch")
+    if dc is not None:
+        matches = re.findall(r"PVMCP_DC=(\d+),(\d+),(\d+),(\d+)!", text)
+        inv, strings = len(dc.positions), len(dc.circuits)
+        expected = (inv, strings, 2*strings, len(plan.origins)+inv)
+        if not matches or any(tuple(map(int, row)) != expected for row in matches):
+            raise ValueError("DC readback mismatch")
 
 
 def _run(exe, source, script):
@@ -41,7 +53,11 @@ def native_export(plan, output, exe):
     from .drawing import export
 
     folder = export(plan, output)
-    base = Path(output).resolve() / folder
+    convert(plan, Path(output).resolve() / folder, exe)
+    return folder
+
+
+def convert(plan, base, exe, dc=None):
     dwg = base / "layout.dwg"
     if dwg.exists():
         raise FileExistsError
@@ -49,5 +65,4 @@ def native_export(plan, output, exe):
     with dwg.open("rb") as f:
         if f.read(6) != b"AC1032":
             raise ValueError("Unexpected DWG format")
-    check_result(_run(exe, dwg, CHECK), plan)
-    return folder
+    check_result(_run(exe, dwg, DC_CHECK if dc else CHECK), plan, dc)

@@ -40,12 +40,12 @@ class ProtocolTests(unittest.TestCase):
             async with ClientSession(reader, writer) as session:
                 await session.initialize()
                 tools = (await session.list_tools()).tools
-                expected = {"pv_site", "pv_compare", "pv_modules"}
+                expected = {"pv_site", "pv_compare", "pv_modules", "pv_design_dc", "pv_strings"}
                 if folder:
-                    expected.add("pv_export")
+                    expected.update(("pv_export", "pv_export_dc"))
                 self.assertEqual({t.name for t in tools}, expected)
                 for tool in tools:
-                    self.assertEqual(tool.annotations.read_only_hint, tool.name != "pv_export")
+                    self.assertEqual(tool.annotations.read_only_hint, not tool.name.startswith("pv_export"))
 
                 async def invoke(name, **kwargs):
                     result = await session.call_tool(name, kwargs)
@@ -62,7 +62,19 @@ class ProtocolTests(unittest.TestCase):
                 self.assertEqual(page["modules_xy"][0][0], "M0005")
                 bad = await session.call_tool("pv_modules", {"plan_id": key, "limit": 101})
                 self.assertTrue(bad.is_error)
+                from examples.dc_demo import LIMITS, POSITIONS
+                dc = await invoke("pv_design_dc", plan_id=key, limits=LIMITS.model_dump(),
+                                  candidates=[p.model_dump() for p in POSITIONS])
+                circuits = await invoke("pv_strings", design_id=dc["design_id"])
+                self.assertEqual(len(circuits), 4)
+                self.assertIn("M0001", [m for c in circuits for m in c["module_order"]])
                 if folder:
+                    args = {"design_id": dc["design_id"]}
+                    bad = await session.call_tool("pv_export_dc", dict(**args, dwg=True))
+                    self.assertTrue(bad.is_error)
+                    saved_dc = await invoke("pv_export_dc", **args)
+                    self.assertEqual(len(saved_dc["files"]), 8)
+                    self.assertTrue((folder / saved_dc["folder"] / "report.html").exists())
                     bad = await session.call_tool("pv_export", {"plan_id": "../../bad"})
                     self.assertTrue(bad.is_error)
                     saved = await invoke("pv_export", plan_id=key)

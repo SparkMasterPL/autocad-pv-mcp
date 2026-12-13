@@ -11,7 +11,9 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp_types import ToolAnnotations
 
 from .drawing import demo, export, read_site
-from .native import native_export
+from .native import convert, native_export
+from .dc import Limits, Position, design
+from .report import export_set
 from .layout import compare
 
 READ = ToolAnnotations(read_only_hint=True, destructive_hint=False, open_world_hint=False)
@@ -24,6 +26,12 @@ def create_server(site, output=None, console=None):
                        instructions="Preliminary 2D study only. Use operator-supplied dimensions "
                        "and clearances in mm. Confirm before creating files or drawings.")
     plans = {}
+    studies = {}
+
+    def study(key):
+        if key not in studies:
+            raise ToolError("Unknown or expired design. Run pv_design_dc again.")
+        return studies[key]
 
     def lookup(plan_id):
         if plan_id not in plans:
@@ -67,7 +75,50 @@ def create_server(site, output=None, console=None):
                                modules_xy=[(f"M{i:04d}", x, y) for i, (x, y) in
                                            enumerate(plan.origins[offset:offset+limit], offset+1)]))
 
+    @server.tool(annotations=READ, structured_output=False)
+    def pv_design_dc(plan_id: str, limits: Limits, candidates: list[Position]) -> str:
+        """Assign equal strings, one per MPPT. Require engineered extreme limits in
+        integer mV/mA, Wp and mm. Use only designer-approved candidate centres.
+        One module type and orientation. Retains the last eight designs separately.
+        """
+        try:
+            dc = design(lookup(plan_id), limits, candidates)
+        except ValueError as exc:
+            raise ToolError(str(exc)) from None
+        key = token_hex(8)
+        studies[key] = dc
+        if len(studies) > 8:
+            del studies[next(iter(studies))]
+        return json.dumps(dict(design_id=key, **dc.summary()))
+
+    @server.tool(annotations=READ, structured_output=False)
+    def pv_strings(design_id: str, offset: int = 0, limit: int = 4) -> str:
+        """Read ordered module IDs, MPPT assignments, voltage bounds and XY lengths for up to 8 strings."""
+        dc = study(design_id)
+        if not 0 <= offset <= len(dc.circuits) or not 1 <= limit <= 8:
+            raise ToolError("Invalid circuit page")
+        return json.dumps([dict(**c.info(dc.limits, dc.plan.watt), module_order=c.ids)
+                           for c in dc.circuits[offset:offset+limit]])
+
     if output is not None:
+        @server.tool(annotations=WRITE, structured_output=False)
+        def pv_export_dc(design_id: str, dwg: bool = False) -> str:
+            """Export DC overlay, schedules, SVG and Polish printable report. Optional
+            native DWG requires operator configuration. Draft for qualified review.
+            """
+            dc = study(design_id)
+            if dwg and console is None:
+                raise ToolError("No AutoCAD Core Console configured")
+            try:
+                folder = export_set(dc, output)
+                base = Path(output).resolve() / folder
+                if dwg:
+                    convert(dc.plan, base, console, dc)
+                files = sorted(p.name for p in base.iterdir() if p.is_file())
+            except Exception:
+                raise ToolError("DC export failed. Treat partial files as unverified.") from None
+            return json.dumps(dict(folder=folder, files=files, dwg_counts_verified=dwg))
+
         @server.tool(annotations=WRITE, structured_output=False)
         def pv_export(plan_id: str) -> str:
             """Create layout.dxf and modules.csv in a fresh subfolder of the configured output."""

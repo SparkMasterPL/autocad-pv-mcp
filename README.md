@@ -92,6 +92,9 @@ closed. No Autodesk component ships with this project.
 | `pv_site` | Bounds in mm, area in m² and keep-out count | Always available |
 | `pv_compare` | Two plan IDs with dimensions, counts and nominal DC kWp | Always available |
 | `pv_modules` | Lower-left XY coordinates, zero-based offset, limit 1–100 | Always available |
+| `pv_design_dc` | Screen string limits, place inverters and route circuits | Always available |
+| `pv_strings` | Ordered module IDs, lengths, MPPT and voltage ranges | Always available |
+| `pv_export_dc` | Review set with optional native DWG | `--output-dir` and console for DWG |
 | `pv_export` | `layout.dxf` and `modules.csv` | `--output-dir` |
 | `pv_export_dwg` | Both files plus a verified `layout.dwg` | Both output and console |
 
@@ -101,6 +104,63 @@ The comparison takes integer `short_mm`, `long_mm` (100–5000 each, short ≤ l
 The schedule contains module ID, left, bottom, width, height and Wp.
 Closed module polylines use `PV-MODULE`. See [security notes](SECURITY.md)
 before enabling exports or opening private drawings.
+
+## From modules to a DC review set
+
+Run `python -m examples.dc_demo` after installing the package. Or start
+the server with `--demo`, use the portrait plan from the example above and
+pass its `plan_id` alongside the two fields in [dc-input.json](examples/dc-input.json)
+to `pv_design_dc`. The numbers are fictitious test data. Never reuse
+them as equipment specifications. The synthetic result assigns four
+20-module strings to two inverters with two independent trackers each.
+
+![DC layout on the synthetic roof](examples/dc-plan.svg)
+
+1. Use a single module type, tilt and azimuth. Supply positive integer
+   module voltages after temperature and tolerance corrections in **mV**.
+   Include the worst-case cold open-circuit voltage and minimum and maximum
+   operating voltages. Specify design peak operating and short-circuit
+   currents in **mA**, including applicable corrections.
+2. Enter the limiting DC ceiling of the system, the MPPT operating interval,
+   per-input current limits and the allowed nameplate array power in **Wp**
+   per inverter. Use identical inverters and independent, identical MPPTs.
+   The server accepts one string per tracker and checks current bounds.
+   It requires at least two modules, cold Voc strictly below the ceiling
+   and the whole Vmp range within the MPPT window. Startup, power curves,
+   individual tracker wattage, parallel strings and real temperature corrections
+   require separate engineering. Check the actual manufacturer's manual.
+3. Propose 1–8 pre-approved on-roof inverter centres in world XY mm. The
+   axis-aligned envelopes include all operator-required service space.
+   All candidates must fit strictly inside the roof, mutually clear and
+   clear of modules and exclusions. Invalid candidates reject the request.
+4. Read `pv_strings` with the resulting `design_id`. Page by offset and limit
+   (1–8). The last eight designs survive independently of the layout cache
+   until the session ends. Call `pv_export_dc` with that ID. Set `dwg` to
+   true only with a configured Core Console. Open `report.html` locally for
+   a Polish review sheet with print styles for A3 landscape.
+
+**How the search works.** The server looks for equal-length strings covering
+every module exactly once. It prefers fewer inverters, then fewer strings.
+It groups consecutive strings into full banks before the final bank.
+For this partition it compares four serpentine row/column orders. Each
+order uses a minimum-cost assignment of distinct centres to banks and a
+visibility graph around buffered exclusions and inset roof boundaries.
+The objective adds centre-to-centre lengths and the two terminal runs.
+It is a bounded heuristic. Rejection means no result within this search.
+The DC extension supports up to 256 modules, 64 strings, 32 trackers per
+inverter and 120 buffered graph vertices. A 0.1 mm guard supplements the
+positive route clearance.
+
+**Reading the output.** A new folder contains layout.dxf, modules.csv,
+connections.csv (drawing labels to module IDs), strings.csv, routes.csv,
+design.json, plan.svg and report.html. The additional CAD layers are
+`PV-INV`, `PV-STRING`, `PV-RUN` and `PV-ID`. Optional DWG readback verifies
+the extra layer counts too. Solid lines connect module centres. Dashed
+lines in the SVG indicate the two home runs. The runs may cross one
+another and pass under modules or equipment. This conceptual routing
+does not specify polarity, pairing, bends, supports, vertical runs, conductor
+sizes, harness lengths or protection. Do not use the XY totals as a cable
+order. Review the schedules alongside the 2D plan for dense drawings.
 
 ## Geometry and limits
 
@@ -113,7 +173,7 @@ at zero. Limit each orientation to 2,500 candidate cells per grid.
 
 This is a preliminary plan-view estimate. The grid search may miss denser
 arrangements. Use projected footprint dimensions. There is no model for
-tilt, terrain, shading, yield, structure, wind, electrical strings or local
+tilt, terrain, shading, yield, structure, wind, electrical protection or local
 rules. A qualified designer must check site data and engineering requirements.
 
 ## Verification and contribution
