@@ -19,6 +19,9 @@ from .engineering import CATALOG, CableStudy, Prices, Scenario, engineer
 from .peers import snapshots
 from .bundle import deliver
 from .layout import compare
+from .audit import Existing, audit
+from .plant import FieldPlan, Grid, study as plant_study
+from .plant_report import export_plant, inventory, protections
 
 READ = ToolAnnotations(read_only_hint=True, destructive_hint=False, open_world_hint=False)
 WRITE = ToolAnnotations(read_only_hint=False, destructive_hint=False,
@@ -32,6 +35,7 @@ def create_server(site, output=None, console=None, reference=None):
     plans = {}
     studies = {}
     packages = {}
+    projects = {}
     reference = reference or {}
 
     def study(key):
@@ -136,7 +140,55 @@ def create_server(site, output=None, console=None, reference=None):
         pkg = packages[package_id]
         return json.dumps(dict(summary=pkg.summary(), items=pkg.lines, circuits=pkg.cables))
 
+    @server.tool(annotations=READ, structured_output=False)
+    def pv_review_existing(data: Existing) -> str:
+        """Compare existing array counts with operator Wp, optional CAD count and strings.
+        When configured use all PV*SOL fields in file order. No synthesis or approval.
+        """
+        try:
+            return json.dumps(audit(data, reference))
+        except (ValueError, KeyError, TypeError):
+            raise ToolError("Check existing fields and saved wiring identity") from None
+
+    @server.tool(annotations=READ, structured_output=False)
+    def pv_plant(field: FieldPlan, case: Scenario, candidates: list[Position],
+                 settings: CableStudy, grid: Grid) -> str:
+        """Review fixed tilted ground tables or carports in the selected XY boundary.
+        Enter site-specific AC protection and connection limits. Inspect all returned flags.
+        This concept cannot approve equipment, placement, protection or grid connection.
+        """
+        try:
+            project = plant_study(site, field, case, candidates, settings, grid, reference=reference)
+        except ValueError as exc:
+            raise ToolError(str(exc)) from None
+        key = token_hex(8)
+        projects[key] = project
+        if len(projects) > 4:
+            del projects[next(iter(projects))]
+        return json.dumps(dict(project_id=key, **project.summary()))
+
+    @server.tool(annotations=READ, structured_output=False)
+    def pv_plant_details(project_id: str) -> str:
+        """Read table and bay coordinates, AC checks, equipment and protection register."""
+        if project_id not in projects:
+            raise ToolError("Unknown or expired project")
+        p = projects[project_id]
+        return json.dumps(dict(tables=p.blocks, equipment=inventory(p),
+                               protections=protections(p), **p.review))
+
     if output is not None:
+        @server.tool(annotations=WRITE, structured_output=False)
+        def pv_export_plant(project_id: str, dwg: bool = False) -> str:
+            """Export a new plant review directory. Optional DWG checks all three drawings."""
+            if project_id not in projects or (dwg and console is None):
+                raise ToolError("Check project ID and native export configuration")
+            try:
+                folder = export_plant(projects[project_id], output, console if dwg else None)
+                files = sorted(p.name for p in (Path(output)/folder).iterdir() if p.is_file())
+            except Exception:
+                raise ToolError("Incomplete plant export. Discard partial files.") from None
+            return json.dumps(dict(folder=folder, files=files, dwg_counts_verified=dwg))
+
         @server.tool(annotations=WRITE, structured_output=False)
         def pv_export_package(package_id: str, dwg: bool = False) -> str:
             """Create a new private review set with prices if supplied, DC drawing, single line,

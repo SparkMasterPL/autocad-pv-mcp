@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.0rc1
+
+- Reconcile existing multi-field schedules, mixed ratings and saved string lengths.
+- Model tilted ground tables and carports with parking bay constraints.
+- Check AC load and export bounds with optional BESS and EV control loss.
+- Add a protection register, network schematic, AC branch checks and extended reports.
+- Reopen three native DWGs and verify table, bay and network layers.
+
 ## 0.3.0rc1
 
 - Add four tools for equipment data, DC cable screening, material quantities and optional costs.

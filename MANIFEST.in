@@ -3,3 +3,4 @@ include examples/*.py examples/preview.svg
 include tests/test_*.py
 include examples/dc-input.json examples/dc-plan.svg
 include examples/engineering-input.json examples/single-line.svg
+include examples/ground.json examples/carport.json examples/network.svg

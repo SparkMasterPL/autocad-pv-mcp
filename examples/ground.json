@@ -1,0 +1,114 @@
+{
+  "field": {
+    "kind": "ground",
+    "tables": [
+      {
+        "origin": {
+          "x_mm": 2100,
+          "y_mm": 900
+        },
+        "columns": 10,
+        "rows": 1,
+        "bays": null
+      },
+      {
+        "origin": {
+          "x_mm": 2100,
+          "y_mm": 9300
+        },
+        "columns": 10,
+        "rows": 1,
+        "bays": null
+      }
+    ],
+    "tilt_deg": 25,
+    "orientation": "portrait",
+    "gap_x_mm": 20,
+    "gap_slope_mm": 40,
+    "edge_mm": 700,
+    "exclusion_mm": 200,
+    "between_mm": 3000
+  },
+  "grid": {
+    "inverter_phases": [
+      "L1"
+    ],
+    "base_min_w": [
+      500,
+      500,
+      500
+    ],
+    "base_max_w": [
+      3000,
+      3000,
+      3000
+    ],
+    "import_limit_w": 30000,
+    "export_limit_w": 12000,
+    "import_phase_limit_w": 12000,
+    "export_phase_limit_w": 8000,
+    "voltage_ln_v": 230,
+    "pv_branch": {
+      "design_ma": 28000,
+      "breaker_ma": 32000,
+      "ampacity_ma": 38000,
+      "breaking_a": 10000,
+      "fault_a": 6000
+    },
+    "battery": {
+      "phase": "3P",
+      "usable_wh": 20000,
+      "charge_w": 5000,
+      "discharge_w": 5000
+    },
+    "battery_branch": {
+      "design_ma": 8500,
+      "breaker_ma": 10000,
+      "ampacity_ma": 38000,
+      "breaking_a": 10000,
+      "fault_a": 6000
+    },
+    "ev": {
+      "points": 2,
+      "phase": "3P",
+      "each_w": 11000,
+      "controller_limit_w": 12000
+    },
+    "ev_point_branch": {
+      "design_ma": 16500,
+      "breaker_ma": 20000,
+      "ampacity_ma": 38000,
+      "breaking_a": 10000,
+      "fault_a": 6000
+    }
+  },
+  "case": {
+    "module": "TSM-450NEG9R.28",
+    "inverter": "SUN2000-6KTL-L1",
+    "min_cell_c": -15,
+    "voc_margin_permille": 20,
+    "vmp_min_mv": 35500,
+    "vmp_max_mv": 51000,
+    "imp_max_ma": 11000,
+    "isc_design_ma": 14500,
+    "envelope_width_mm": 1200,
+    "envelope_height_mm": 800,
+    "route_clearance_mm": 120
+  },
+  "settings": {
+    "iz4_ma": 23000,
+    "iz6_ma": 30000,
+    "resistance_permille": 1250,
+    "drop_limit_bp": 50,
+    "extra_per_end_mm": 2500,
+    "jumper_per_string_mm": 3000,
+    "other_loop_mohm": 50,
+    "spare_pct": 10
+  },
+  "candidates": [
+    {
+      "x_mm": 9000,
+      "y_mm": 4500
+    }
+  ]
+}

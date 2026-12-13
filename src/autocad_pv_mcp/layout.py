@@ -34,6 +34,7 @@ class Layout:
     height: int
     origins: tuple[tuple[float, float], ...]
     clearances: tuple[int, int, int, int]
+    physical_mm: tuple[int, int] | None = None
 
     def summary(self):
         return dict(orientation=self.orientation, modules=len(self.origins),

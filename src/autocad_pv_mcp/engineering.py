@@ -62,7 +62,7 @@ class Scenario(Input):
         inv = INVERTERS.get(self.inverter)
         if not mod or not inv:
             raise ValueError("Unknown catalog part")
-        if (plan.watt != mod["wp"] or sorted([plan.width, plan.height]) !=
+        if (plan.watt != mod["wp"] or sorted(plan.physical_mm or (plan.width, plan.height)) !=
                 [mod["width_mm"], mod["length_mm"]]):
             raise ValueError("Module footprint or nameplate differs from layout")
         if (self.envelope_width_mm < inv["width_mm"] or self.envelope_height_mm < inv["height_mm"]

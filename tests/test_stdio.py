@@ -41,9 +41,9 @@ class ProtocolTests(unittest.TestCase):
                 await session.initialize()
                 tools = (await session.list_tools()).tools
                 expected = {"pv_site", "pv_compare", "pv_modules", "pv_design_dc", "pv_strings",
-                            "pv_catalog", "pv_engineer", "pv_takeoff"}
+                            "pv_catalog", "pv_engineer", "pv_takeoff", "pv_plant", "pv_plant_details", "pv_review_existing"}
                 if folder:
-                    expected.update(("pv_export", "pv_export_dc", "pv_export_package"))
+                    expected.update(("pv_export", "pv_export_dc", "pv_export_package", "pv_export_plant"))
                 self.assertEqual({t.name for t in tools}, expected)
                 for tool in tools:
                     self.assertEqual(tool.annotations.read_only_hint, not tool.name.startswith("pv_export"))
@@ -63,6 +63,21 @@ class ProtocolTests(unittest.TestCase):
                 self.assertEqual(page["modules_xy"][0][0], "M0005")
                 bad = await session.call_tool("pv_modules", {"plan_id": key, "limit": 101})
                 self.assertTrue(bad.is_error)
+                existing = await invoke("pv_review_existing", data={
+                    "groups": [{"surface": "roof", "modules": 24, "module_wp": 410}],
+                    "declared_wp": 9840, "string_lengths": [12, 12]})
+                self.assertEqual(existing["flags"], [])
+                from examples.plant_demo import arguments as plant_args
+                project = await invoke("pv_plant", **plant_args())
+                handle = project["project_id"]
+                self.assertEqual(project["flags"], ["UNMANAGED_TOTAL"])
+                details = await invoke("pv_plant_details", project_id=handle)
+                self.assertEqual(len(details["branches"]), 3)
+                if folder:
+                    saved = await invoke("pv_export_plant", project_id=handle)
+                    self.assertIn("network.dxf", saved["files"])
+                    bad = await session.call_tool("pv_export_plant", {"project_id": handle, "dwg": True})
+                    self.assertTrue(bad.is_error)
                 from examples.engineering_demo import arguments
                 self.assertEqual(len((await invoke("pv_catalog"))["modules"]), 4)
                 package = await invoke("pv_engineer", plan_id=key, **arguments())

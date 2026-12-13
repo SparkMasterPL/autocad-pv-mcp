@@ -78,7 +78,7 @@ below if the host filters the subprocess environment.
 command = "C:/pv/venv/Scripts/autocad-pv-mcp.exe"
 args = ["--site", "C:/pv/roof.dxf", "--output-dir", "C:/pv/output", "--core-console", "C:/Program Files/Autodesk/AutoCAD 2026/accoreconsole.exe"]
 env_vars = ["ProgramData", "ProgramFiles", "ProgramFiles(x86)", "CommonProgramFiles", "CommonProgramFiles(x86)", "windir", "COMSPEC", "TMP"]
-tool_timeout_sec = 395
+tool_timeout_sec = 680
 ```
 
 Ask the client to export the chosen plan as DWG. Core Console converts
@@ -102,6 +102,10 @@ closed. No Autodesk component ships with this project.
 | `pv_engineer` | Screen the selected layout and retain a package ID | Always available |
 | `pv_takeoff` | Cable results, quantities and optional rates by package ID | Always available |
 | `pv_export_package` | Export drawings, report and schedules by package ID | `--output-dir` and console for DWG |
+| `pv_review_existing` | Reconcile existing multi-field schedules and optional saved topology | Always available |
+| `pv_plant` | Fixed ground or carport project, optional battery and EV | Always available |
+| `pv_plant_details` | Equipment, branches, flags and protection review | Always available |
+| `pv_export_plant` | Complete project with optional three checked DWGs | `--output-dir` and console for DWG |
 | `pv_export` | `layout.dxf` and `modules.csv` | `--output-dir` |
 | `pv_export_dwg` | Both files plus a verified `layout.dwg` | Both output and console |
 
@@ -233,11 +237,92 @@ virtual environment. Append the desired options to its startup arguments.
 
 The server reads the chosen files once through fixed local stdio tools.
 A failed read stops startup. A mismatched PV*SOL topology stops `pv_engineer`.
-Only the equipment workflow applies the comparison. The earlier geometry
+Equipment and plant generation apply the single-field comparison. The earlier geometry
 and manual DC tools remain independent. Missing readers are reported as
 `absent` when their file options are omitted. Use `python examples/engineering_demo.py`
 to generate reader fixtures in a new local directory. These synthetic files
 exercise the protocol only. Never use them in the vendor applications.
+
+## Checking an existing installation
+
+Use `pv_review_existing` when the design spans different module ratings,
+surfaces, unequal strings or several strings on a tracker. For example, pass
+
+```json
+{"data":{"groups":[{"surface":"roof","modules":24,"module_wp":410}],
+         "declared_wp":9840,"drawing_modules":24,"string_lengths":[12,12]}}
+```
+
+With a PV*SOL input, supply every module field in saved order. The reader
+checks field counts and placement identities. The tool uses the saved wiring,
+flags discrepancies with the optional ordered lengths, and reports string
+histograms and counts of trackers with parallel strings. Without a project
+file, lengths come from the operator. Missing lengths are reported explicitly.
+Wattage, surface classification and CAD quantities are operator inputs.
+A count match cannot verify physical location, electrical compatibility or
+manufacturer data. This separate audit never changes the proposed layout.
+
+## Plant workflow
+
+![A synthetic AC-coupled BESS, two EV points and the PV inverter](examples/network.svg)
+
+Run with `--demo` or a trusted site DXF. Reuse the `PV-ROOF` boundary layer
+as a site polygon and `PV-EXCLUDE` for forbidden areas. These examples target
+the built-in site. Set up a private `--output-dir` to enable file writes.
+
+1. Pass [ground.json](examples/ground.json) or [carport.json](examples/carport.json)
+   as the arguments to `pv_plant`. Read the project ID, warnings and
+   signed-limit scenarios. The last four projects survive for the session.
+2. Call `pv_plant_details` with that `project_id` for table extents, bays,
+   branch checks, equipment and a protection review register.
+3. Call `pv_export_plant` with the same ID. The output adds `plant.json`,
+   `equipment.csv`, `protection.csv`, `network.svg` and `network.dxf` to a
+   quantity-only DC package. Open `report.html` to print the Polish design
+   review. With Core Console and `dwg=true`, three DWGs are reopened.
+   The checks cover headers, millimetres and entity counts by layer.
+   They cannot certify connections or component suitability.
+
+### Geometry
+
+Provide 1–32 rectangular tables, up to 256 modules combined, in the same
+orientation. Coordinates in mm are the low left corner. Tables rise
+toward +Y. Project the module height and slope gap separately with
+cos(tilt), rounding each upward to a millimetre. The catalog check uses
+physical dimensions. Placement is fixed. Clearances protect whole table
+envelopes including gaps. Each carport has one centred row of parking
+bays. Enter clear headroom after allowances. Read `PV-TABLE` and `PV-BAY`
+in the layout or the exact rectangles in `plant.json`. Check shading,
+grading, access, column positions, vehicle paths, structure and actual 3D
+cable lengths separately. No shadow or structural simulation is performed.
+
+### Power and protection review
+
+The synthetic 9 kWp example includes an AC-coupled 20 kWh battery and two
+11 kW EV points. A 12 kW EV limit yields 26 kW import at full load and
+battery charging. Without the cap, import reaches 36 kW against 30 kW
+available. `UNMANAGED_TOTAL` deliberately stays visible. Check fail-safe
+behaviour independently. This tool cannot command an EMS or charger.
+
+- The import bound assumes no PV. Export assumes full inverter and battery
+  discharge with minimum base load and no EV demand. No automatic curtailment.
+  Positive phase flows round up to watts. Totals net phases before rounding.
+  A 3P device is balanced. Otherwise the entire load is on its assigned
+  phase. All EV points share a phase model. Each has a separate circuit.
+  Match inverter phase order to the resulting INV IDs. Battery minutes
+  assume constant discharge without losses or reserve.
+- `IMPORT`, `UNMANAGED` and `EXPORT` flags name the scenario and total or
+  phase at risk. `IB_BELOW_ACTIVE_POWER_FLOOR` indicates a design current
+  below the unity-power-factor lower bound. `IB_IN_IZ` checks the supplied
+  current ordering. `BREAKING_CAPACITY` compares the entered breaking
+  capacity and prospective fault current. All checks use operator inputs.
+  `REVIEW` still requires an engineer. The functional blocks group devices
+  for review. The sketch does not specify terminal connections, exact
+  protective devices, RCD type, discrimination, bonding or earthing.
+- Review applicable editions and local rules with a qualified designer.
+  Scope references include [IEC 62548-1](https://webstore.iec.ch/en/publication/64171),
+  [IEC 60364-7-722](https://webstore.iec.ch/en/publication/29958) and
+  [IEC 62933-5-2](https://webstore.iec.ch/en/publication/68297).
+  No code-compliance or commissioning decision is returned.
 
 ## Geometry and limits
 
