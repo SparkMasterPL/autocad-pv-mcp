@@ -57,7 +57,7 @@ def native_export(plan, output, exe):
     return folder
 
 
-def convert(plan, base, exe, dc=None):
+def convert(plan, base, exe, dc=None, *, dsm_count=None):
     dwg = base / "layout.dwg"
     if dwg.exists():
         raise FileExistsError
@@ -65,4 +65,14 @@ def convert(plan, base, exe, dc=None):
     with dwg.open("rb") as f:
         if f.read(6) != b"AC1032":
             raise ValueError("Unexpected DWG format")
-    check_result(_run(exe, dwg, DC_CHECK if dc else CHECK), plan, dc)
+    script = DC_CHECK if dc else CHECK
+    if dsm_count is not None:
+        extra = '(princ (strcat "PVMCP_DSM=" (itoa (pvc "PV-DSM")) "!"))\n'
+        script = script.replace("_.QUIT", extra+"_.QUIT")
+    raw = _run(exe, dwg, script)
+    check_result(raw, plan, dc)
+    if dsm_count is not None:
+        text = raw.decode("utf-16-le" if b"\x00" in raw else "ascii", errors="replace")
+        matches = re.findall(r"PVMCP_DSM=(\d+)!", text)
+        if not matches or any(int(i) != dsm_count for i in matches):
+            raise ValueError("Surface exclusion count mismatch")

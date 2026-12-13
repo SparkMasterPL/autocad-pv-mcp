@@ -2,7 +2,9 @@
 from dataclasses import dataclass
 from math import floor, isfinite
 
-from shapely import Polygon, box, prepare
+import numpy as np
+import shapely
+from shapely import Polygon, prepare
 from shapely.strtree import STRtree
 
 
@@ -12,11 +14,11 @@ class Site:
     keepouts: tuple[Polygon, ...] = ()
 
     def __post_init__(self):
-        if len(self.keepouts) > 64:
+        if len(self.keepouts) > 128:
             raise ValueError("Too many exclusions")
         for p in (self.roof, *self.keepouts):
             if (not isinstance(p, Polygon) or p.is_empty or p.interiors
-                    or p.has_z or len(p.exterior.coords) > 257
+                    or p.has_z or len(p.exterior.coords) > 4097
                     or not all(isfinite(x) and abs(x) <= 1e8
                                for point in p.exterior.coords for x in point)
                     or not p.is_valid or p.area <= 0):
@@ -50,7 +52,7 @@ class Layout:
         for k in self.site.keepouts:
             yield "PV-EXCLUDE", list(k.exterior.coords)[:-1]
         for x, y in self.origins:
-            yield "PV-MODULE", list(box(x, y, x + self.width, y + self.height).exterior.coords)[:-1]
+            yield "PV-MODULE", list(shapely.box(x, y, x + self.width, y + self.height).exterior.coords)[:-1]
 
 
 def axis(lo, hi, size, gap):
@@ -60,38 +62,47 @@ def axis(lo, hi, size, gap):
     return n, offsets
 
 
-def compare(site, short_mm, long_mm, module_wp, edge_mm, exclusion_mm, gap_x_mm, gap_y_mm):
+def compare(site, short_mm, long_mm, module_wp, edge_mm, exclusion_mm, gap_x_mm, gap_y_mm,
+            *, blocked=()):
     values = (short_mm, long_mm, module_wp, edge_mm, exclusion_mm, gap_x_mm, gap_y_mm)
     if (any(type(x) is not int or not 0 <= x <= 100000 for x in values)
             or not 100 <= short_mm <= long_mm <= 5000 or not 1 <= module_wp <= 5000):
         raise ValueError("Check integer dimensions and wattage")
     roof = site.roof
     prepare(roof)
-    edge = roof.boundary
-    obstacles = STRtree(site.keepouts)
+    # Query individual boundary segments instead of measuring against every
+    # edge of the polygon for each rectangle. Keep exact equality at the edge.
+    coords = np.asarray(roof.exterior.coords)
+    segments = shapely.linestrings(np.stack([coords[:-1], coords[1:]], axis=1))
+    boundary = STRtree(segments)
+    obstacles = STRtree((*site.keepouts, *blocked))
     x0, y0, x1, y1 = roof.bounds
     results = []
     for label, w, h in (("portrait", short_mm, long_mm), ("landscape", long_mm, short_mm)):
         nx, xs = axis(x0 + edge_mm, x1 - edge_mm, w, gap_x_mm)
         ny, ys = axis(y0 + edge_mm, y1 - edge_mm, h, gap_y_mm)
-        if nx * ny > 2500:
-            raise ValueError("More than 2500 grid cells per orientation")
+        if nx * ny > 60000:
+            raise ValueError("More than 60000 grid cells per orientation")
         best = []
         if nx and ny:
             for dx in xs:
                 for dy in ys:
                     keep = []
-                    for j in range(ny):
+                    for start in range(0, nx * ny, 2048):
+                        j, i = np.divmod(np.arange(start, min(start + 2048, nx * ny)), nx)
+                        x = x0 + edge_mm + dx + i * (w + gap_x_mm)
                         y = y0 + edge_mm + dy + j * (h + gap_y_mm)
-                        for i in range(nx):
-                            x = x0 + edge_mm + dx + i * (w + gap_x_mm)
-                            panel = box(x, y, x + w, y + h)
-                            if not roof.covers(panel) or edge.distance(panel) < edge_mm:
-                                continue
-                            # Reject contact even when the requested clearance is zero.
-                            if obstacles.query(panel, predicate="dwithin", distance=exclusion_mm).size:
-                                continue
-                            keep.append((x, y))
+                        panels = shapely.box(x, y, x + w, y + h)
+                        allowed = shapely.covers(roof, panels)
+                        if edge_mm:
+                            nearest = boundary.nearest(panels)
+                            allowed[shapely.distance(panels, segments[nearest]) < edge_mm] = False
+                        if len(obstacles):
+                            # Nearest avoids unbounded pair lists for large exclusion buffers.
+                            hit = obstacles.nearest(panels)
+                            distances = shapely.distance(panels, obstacles.geometries[hit])
+                            allowed[distances <= exclusion_mm] = False
+                        keep.extend(zip(x[allowed].tolist(), y[allowed].tolist()))
                     if len(keep) > len(best):
                         best = keep
         results.append(Layout(site, label, module_wp, w, h, tuple(best),

@@ -43,14 +43,21 @@ def write_dxf(path, outlines):
     for name, color in COLORS.items():
         doc.layers.add(name, color=color)
     for layer, points in outlines:
+        if layer == "PV-DSM" and layer not in doc.layers:
+            doc.layers.add(layer, color=30)
         doc.modelspace().add_lwpolyline(points, close=True, dxfattribs={"layer": layer})
     zoom.extents(doc.modelspace())
     doc.saveas(path)
 
 
-def export(plan, directory):
+def export(plan, directory, *, blocked=()):
     folder = Path(mkdtemp(prefix="pv-", dir=directory))
-    write_dxf(folder / "layout.dxf", plan.outlines())
+    def outlines():
+        yield from plan.outlines()
+        for cell in blocked:
+            yield "PV-DSM", list(cell.exterior.coords)[:-1]
+
+    write_dxf(folder / "layout.dxf", outlines())
     with (folder / "modules.csv").open("x", encoding="utf-8", newline="") as stream:
         writer = csv.writer(stream)
         writer.writerow(["module", "left_mm", "bottom_mm", "width_mm", "height_mm", "Wp"])

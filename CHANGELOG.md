@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.0rc1
+
+- Screen one horizontal band in live GUGiK or host-selected ASCII height grids.
+- Accept complex boundaries, retain courtyards and support manual keepouts.
+- Compare orientation and footprint baselines. Export CAD, CSV, provenance and an offline review sheet.
+- Reopen native DWG drawings and verify surface exclusion counts.
+
 ## 0.6.0rc1
 
 - Add optional Geoportal lookup by address, WGS84 and Google Maps pins.

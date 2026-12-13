@@ -42,3 +42,10 @@ They cannot establish content accuracy, provenance or compatibility.
 Prices supplied via tools can appear in the model context, client logs, CSV,
 HTML and JSON. Use fictitious rates for public examples. Omit prices entirely
 for a quantity-only package. Treat generated packages as private working files.
+
+In maps mode pv_map_surface sends the selected part's extent to GUGiK WCS
+unless the host has pinned a local --surface-grid. Only select trusted local
+files for the grid and --map-snapshot. Do not expose private paths through
+a client. Keep exported building positions, grid hashes, drawing transforms
+and HTML reports private. Check the survey epoch and coordinate reference
+independently. A matching extent or digest alone cannot establish provenance.

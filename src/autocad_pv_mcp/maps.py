@@ -215,7 +215,7 @@ def export_map(building, output, exe=None):
         if (not entity.closed or entity.dxf.layer != layer or len(entity) != len(points)
                 or any(math.dist(a,b)>0.01 for a,b in zip(entity.get_points("xy"), points))):
             raise ValueError("DXF vertex mismatch")
-    compatible = len(rings)<=65 and all(len(r.coords)<=257 for r in rings)
+    compatible = len(rings) <= 129 and all(len(r.coords) <= 4097 for r in rings)
     if compatible:
         read_site(folder/"layout.dxf")
     if exe:
@@ -277,7 +277,7 @@ def solar(location):
                 scope="Nearest Google building only. Verify identity and coverage. No cadastral match.")
 
 
-def map_server(output=None, console=None, google=False):
+def map_server(output=None, console=None, google=False, snapshot=None, grid=None):
     server = MCPServer(name="autocad-pv-mcp", version=version("autocad-pv-mcp"),
                        instructions="Consult source and coverage before using cadastral measurements. "
                        "Confirm the building part before exporting. A footprint is not a roof survey.")
@@ -355,4 +355,6 @@ def map_server(output=None, console=None, google=False):
                 return json.dumps(export_map(b, output, console if dwg else None))
             except Exception:
                 raise ToolError("Export unverified. Discard partial files.") from None
+    from .survey import register
+    register(server, selected, selections, output, console, network, read, write, snapshot, grid)
     return server

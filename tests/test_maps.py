@@ -130,7 +130,8 @@ class MapsTests(unittest.TestCase):
             async with ClientSession(r,w) as c:
                 await c.initialize()
                 tools={t.name:t for t in (await c.list_tools()).tools}
-                self.assertEqual(set(tools),{"pv_map_buildings","pv_map_edges","pv_google_roof"})
+                self.assertEqual(set(tools),{"pv_map_buildings","pv_map_edges","pv_google_roof",
+                                             "pv_map_surface","pv_map_layout"})
                 self.assertTrue(tools["pv_map_buildings"].annotations.open_world_hint)
                 self.assertFalse(tools["pv_map_edges"].annotations.open_world_hint)
                 for name,args in [("pv_google_roof",dict(location="52,21")),

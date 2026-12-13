@@ -58,12 +58,12 @@ and **78 modules / 35.1 kWp**. These dimensions and offsets are example inputs.
 ## Use your own roof
 
 1. In a separate drawing set millimetres (INSUNITS 4). Place one closed
-   LWPOLYLINE on `PV-ROOF`. Add zero to 64 closed LWPOLYLINEs on
+   LWPOLYLINE on `PV-ROOF`. Add zero to 128 closed LWPOLYLINEs on
    `PV-EXCLUDE` for skylights, vents or access corridors.
 2. Use straight, zero-width segments in world XY at Z=0, normal +Z.
    Keep the exclusions entirely inside the boundary. Export just these
    model-space objects as a DXF. Other model-space entities are rejected.
-   Use simple polygons with up to 256 vertices and coordinates within
+   Use simple polygons with up to 4,096 vertices and coordinates within
    ±100,000,000 mm. Input is capped at 4 MB.
 3. Replace `--demo` with `--site` and the trusted local DXF path as
    separate arguments. Restart the server to load a revised drawing.
@@ -336,7 +336,7 @@ aligned to world X/Y, using the start, centre and end of the available
 slack per axis. The first highest count wins. Each footprint must be
 covered by the roof, with edge distance at least the requested offset.
 Exclusion distance must strictly exceed the specified clearance, even
-at zero. Limit each orientation to 2,500 candidate cells per grid.
+at zero. Limit each orientation to 60,000 candidate cells per grid.
 
 This is a preliminary plan-view estimate. The grid search may miss denser
 arrangements. Use projected footprint dimensions. There is no model for
@@ -471,3 +471,61 @@ A closest centre can belong to a different property. Always check identity.
 Coverage can be partial. Keep Google Maps attribution visible and review
 [applicable policies](https://developers.google.com/maps/documentation/solar/policies)
 before use. No Google imagery or solar data is exported to CAD.
+
+## Screen one horizontal roof level
+
+Start in `--maps` mode as above. Pick a specific part from `pv_map_buildings`.
+The operator can also supply `--map-snapshot survey/source.json` to enable
+`pv_map_snapshot` for one trusted export from `pv_export_map`.
+
+1. Call `pv_map_surface` with that handle. By default this sends a bounding
+   box in EPSG:2180 to the [GUGiK NMPT](https://www.geoportal.gov.pl/pl/dane/numeryczny-model-pokrycia-terenu-nmpt/)
+   WCS for DSM_PL-KRON86-NH. Allow more than 120 seconds on the client.
+   For offline replay set `--surface-grid survey/height.asc` on the host.
+   Use a trusted ESRI ASCII grid in the same CRS with xllcorner, yllcorner,
+   square 1 m cells and northern row first. Independently confirm both
+   horizontal and vertical datums, source and survey date. The file format
+   does not establish them. Local grids disable the WCS request. The
+   location lookup and optional Google tool still use the network.
+2. Check missing cells and the five most frequent absolute height bins
+   separated by at least 2 m. The half-metre bins are rounded to nearest,
+   ties to even. Inspect the levels before using the most frequent bin.
+   Select a band in metres with `pv_map_layout`. Example arguments follow.
+
+   ```json
+   {
+     "handle": "replace_with_selected_handle",
+     "short_mm": 1134, "long_mm": 1762, "module_wp": 450,
+     "edge_mm": 1000, "exclusion_mm": 500,
+     "gap_x_mm": 20, "gap_y_mm": 400, "tolerance_m": 0.6
+   }
+   ```
+
+   Add `level_m` to override the automatic height. The inclusive half-width
+   is 0.1–2 m. Use `manual_xyxy_mm` for rectangular keepouts as a list of
+   [left, bottom, right, top] in the rotated drawing frame, e.g.
+   `[[3000, 4000, 5200, 7300]]` if entirely inside the boundary.
+   The baseline uses the outline, courtyards and manual zones. Both
+   orientations are refitted after excluding grid cells that are higher,
+   lower, missing, or touching the footprint with a centre outside.
+   Adjacent cells merge only into exact rectangles. Exclusion clearance
+   also applies to the resulting mask. The two orientations are alternatives.
+3. With `--output-dir` set, choose one returned plan ID and call
+   `pv_export_concept` with `plan_id` and optional `dwg=true`. Inspect
+   layout.dxf (PV-DSM for the mask), modules.csv, concept.json and the
+   Polish offline report.html. DWG verification reopens the drawing and
+   checks units and counts for all four layers. The DXF is an output,
+   not a new input for `--site`. Keep the original survey and grid for
+   replay. concept.json includes the grid digest and affine matrix.
+
+Limits per grid are 9 MB, 1,024 rows or columns and 300,000 cells. Up to
+15,000 mask rectangles and 128 combined courtyard/manual zones are supported.
+The session retains two surfaces and four plans. Invalid or missing grids
+stop screening. The tool does not silently substitute the baseline.
+
+**Use for early review only.** A height difference may be a tree, parapet,
+other roof plane or equipment. A 1 m grid can miss small and flush obstacles.
+The method assumes horizontal footprints, does not classify obstacle types
+and does not establish usable capacity on sloping or multi-level roofs.
+Verify current dimensions, load capacity, shading, access and required
+clearances with a qualified designer before quoting or construction.
