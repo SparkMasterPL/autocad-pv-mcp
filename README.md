@@ -15,6 +15,8 @@ checks, quantities, optional costs and two local MCP cross-checks.
 [Large arrays and recovered string drawings](#large-arrays-and-recovered-string-drawings)
 include a 4 MWp example and native coordinate checks.
 
+[Google Maps pins and Geoportal](#google-maps-pins-and-polish-geoportal-buildings) add optional Polish building measurements and CAD export.
+
 ## Try it in a minute
 
 Install from a reviewed release checkout with Python 3.12. Run these commands
@@ -420,3 +422,52 @@ Only modules have wattage. All vertices use mm.
    closure and ordered XY vertices within 0.01 mm of the normalized
    model. Verification excludes text appearance and source conversion.
    Discard incomplete exports. Treat outputs as private.
+
+## Google Maps pins and Polish Geoportal buildings
+
+Launch a separate **opt-in network** server:
+
+```sh
+mkdir surveys
+autocad-pv-mcp --maps --output-dir surveys
+```
+
+- Call `pv_map_buildings` with `location` set to decimal latitude,longitude
+  or a [Google Maps pin](https://developers.google.com/maps/documentation/urls/get-started).
+  Full links with numeric query or !3d/!4d coordinates work without a key.
+  A short maps.app.goo.gl link makes one request to Google. Expand it
+  manually if it does not return a single explicit pin. Camera centres,
+  directions, mixed pins and unsupported links are rejected.
+- For a full Polish street address with house number use `address=true`.
+  [GUGiK UUG](https://services.gugik.gov.pl/uug/) must return one exact
+  numbered result. Coordinates are transformed to EPSG:2180 with PROJ.
+  The [national EGiB service](https://mapy.geoportal.gov.pl/wss/service/PZGIK/EGIB/WFS/UslugaZbiorcza)
+  supplies building outlines via WFS. Search radius is 1–100 m (default 30).
+  Up to 20 parts per query and the most recent 40 handles are retained in
+  memory. Partial or empty coverage is possible. Inspect the ID, matched
+  address, part, distance and pin before choosing a handle.
+- Length and width describe the minimum-area rotated rectangle, not the
+  wall dimensions. The long axis is measured clockwise from grid north,
+  modulo 180 degrees. Footprint area excludes holes. Call `pv_map_edges`
+  with a handle and ring number for actual cadastral segments in metres.
+  A wall can comprise several segments. Coordinates use easting,northing.
+- With output enabled, `pv_export_map` writes local millimetre geometry
+  aligned to the long axis in layout.dxf, a separate PV-EXCLUDE outline
+  per courtyard, edges.csv and source.json with the projected source
+  vertices and affine transform. It checks all DXF vertices. Set `dwg=true`
+  with a trusted `--core-console` for AutoCAD conversion and layer counts.
+  Reuse via `--site` only if site_schema_compatible is true and the roof has
+  been confirmed. Existing site and design complexity limits still apply.
+  Roof overhangs, setbacks, height, pitch and equipment require separate
+  evidence. The footprint is a preliminary reference.
+
+Optional `--maps --google-solar` adds a separate `pv_google_roof` request for
+a full Google Maps pin or coordinates. This requires an enabled, billable
+[Google Solar API](https://developers.google.com/maps/documentation/solar/building-insights)
+project and a restricted GOOGLE_MAPS_API_KEY supplied via the host environment.
+It reports the closest Google building, imagery metadata, building ground
+area, assigned roof coverage and available segment slope and azimuth.
+A closest centre can belong to a different property. Always check identity.
+Coverage can be partial. Keep Google Maps attribution visible and review
+[applicable policies](https://developers.google.com/maps/documentation/solar/policies)
+before use. No Google imagery or solar data is exported to CAD.

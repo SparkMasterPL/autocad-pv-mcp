@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.0rc1
+
+- Add optional Geoportal lookup by address, WGS84 and Google Maps pins.
+- Measure oriented extents, segments and footprint with courtyard exclusions.
+- Verify DXF geometry and optional DWG layer counts. Include coordinate provenance.
+- Add a separately enabled Google Solar API tool for roof insights.
+
 ## 0.5.0rc1
 
 - Rebuild independent source planes from saved string diagrams or normalized outlines.

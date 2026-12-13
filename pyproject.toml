@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "autocad-pv-mcp"
-version = "0.5.0rc1"
+version = "0.6.0rc1"
 description = "Local MCP tools for preliminary rooftop PV layouts, DXF and AutoCAD"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -16,6 +16,7 @@ dependencies = [
   "mcp==2.3.0",
   "ezdxf>=1.4.5,<2",
   "shapely>=2.1,<3",
+  "pyproj>=3.7,<4",
 ]
 
 [project.scripts]

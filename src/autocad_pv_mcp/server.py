@@ -306,6 +306,8 @@ def main():
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--site", type=Path)
     source.add_argument("--demo", action="store_true")
+    source.add_argument("--maps", action="store_true")
+    parser.add_argument("--google-solar", action="store_true")
     source.add_argument("--rebuild-json", type=Path, action="append")
     source.add_argument("--string-plans", type=Path)
     source.add_argument("--rows", type=Path)
@@ -321,6 +323,15 @@ def main():
         if (sys.platform != "win32" or not args.output_dir or not exe.is_absolute()
                 or exe.name.lower() != "accoreconsole.exe" or not exe.is_file()):
             parser.error("Configure a trusted absolute AutoCAD Core Console path and output on Windows.")
+    if args.maps:
+        from .maps import map_server
+        if (args.pvsol_project or args.pvmanager_export or args.sav_sha256
+                or args.module_wp is not None or (args.output_dir and not args.output_dir.is_dir())):
+            parser.error("Use --maps with optional output directory, console and --google-solar.")
+        map_server(args.output_dir, args.core_console, args.google_solar).run("stdio")
+        return
+    if args.google_solar:
+        parser.error("--google-solar requires --maps")
     if args.rebuild_json or args.string_plans or args.rows:
         from .rows import Rows
         from .rebuild import read_sheet
