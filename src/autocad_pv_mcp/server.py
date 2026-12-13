@@ -20,6 +20,7 @@ from .peers import snapshots
 from .bundle import deliver
 from .layout import compare
 from .audit import Existing, audit
+from .traces import Label
 from .plant import FieldPlan, Grid, study as plant_study
 from .plant_report import export_plant, inventory, protections
 
@@ -247,11 +248,68 @@ def create_server(site, output=None, console=None, reference=None):
     return server
 
 
+def create_rebuild_server(sheets, output=None, console=None):
+    from .rebuild import export_sheet
+    from .traces import trace_strings
+
+    server = MCPServer(name="autocad-pv-mcp", version=version("autocad-pv-mcp"),
+                       instructions="Separate source planes. Review overlap counts before export.")
+    by_name = {s.name: s for s in sheets}
+    if not sheets or len(by_name) != len(sheets):
+        raise ValueError("Check sheet names")
+    info = [s.summary() for s in sheets]
+
+    def get(name):
+        if name not in by_name:
+            raise ToolError("Unknown drawing")
+        return by_name[name]
+
+    @server.tool(annotations=READ, structured_output=False)
+    def pv_rebuild_summary() -> str:
+        """List source sheets, nameplate watts and overlaps in each 2D reference frame."""
+        return json.dumps(info)
+
+    @server.tool(annotations=READ, structured_output=False)
+    def pv_rebuild_page(sheet: str, offset: int = 0, limit: int = 25) -> str:
+        """Inspect individual outlines, identifiers and coordinates in mm."""
+        if offset < 0 or not 1 <= limit <= 100:
+            raise ToolError("Check page range")
+        items = get(sheet).features[offset:offset+limit]
+        return json.dumps([f.model_dump() for f in items])
+
+    @server.tool(annotations=READ, structured_output=False)
+    def pv_trace_strings(sheet: str, labels: list[Label], endpoint_mm: float, anchor_mm: float) -> str:
+        """Resolve unbranched series paths from TRACE endpoints, inverter prefix and labels.
+        Returned identifiers run from the label end. Polarity is not inferred.
+        """
+        try:
+            return json.dumps(trace_strings(get(sheet), labels, endpoint_mm, anchor_mm))
+        except ValueError:
+            raise ToolError("Unresolved topology. Check geometry, schedule and tolerances.") from None
+
+    if output is not None:
+        @server.tool(annotations=WRITE, structured_output=False)
+        def pv_export_rebuild(sheet: str, dwg: bool = False) -> str:
+            """Recreate one source frame and verify the exported polyline vertices by ID."""
+            selected = get(sheet)
+            if dwg and console is None:
+                raise ToolError("No console configured")
+            try:
+                return json.dumps(export_sheet(selected, output, console if dwg else None))
+            except Exception:
+                raise ToolError("Unverified export. Discard partial files.") from None
+    return server
+
+
 def main():
     parser = argparse.ArgumentParser(description="Preliminary PV layouts for one trusted DXF.")
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--site", type=Path)
     source.add_argument("--demo", action="store_true")
+    source.add_argument("--rebuild-json", type=Path, action="append")
+    source.add_argument("--string-plans", type=Path)
+    source.add_argument("--rows", type=Path)
+    parser.add_argument("--module-wp", type=int)
     parser.add_argument("--output-dir", type=Path)
     parser.add_argument("--core-console", type=Path)
     parser.add_argument("--pvsol-project", type=Path)
@@ -263,6 +321,32 @@ def main():
         if (sys.platform != "win32" or not args.output_dir or not exe.is_absolute()
                 or exe.name.lower() != "accoreconsole.exe" or not exe.is_file()):
             parser.error("Configure a trusted absolute AutoCAD Core Console path and output on Windows.")
+    if args.rebuild_json or args.string_plans or args.rows:
+        from .rows import Rows
+        from .rebuild import read_sheet
+        from .string_plans import read_plans
+        try:
+            if (args.pvsol_project or args.pvmanager_export or args.sav_sha256
+                    or (not args.string_plans and args.module_wp is not None)
+                    or (args.rebuild_json and (len(args.rebuild_json) > 64 or
+                        sum(path.stat().st_size for path in args.rebuild_json) > 64_000_000))
+                    or (args.output_dir and not args.output_dir.is_dir())):
+                raise ValueError
+            if args.rows:
+                if args.rows.stat().st_size > 8192:
+                    raise ValueError
+                sheets = [Rows.model_validate_json(args.rows.read_bytes()).layout()]
+            elif args.rebuild_json:
+                sheets = [read_sheet(path) for path in args.rebuild_json]
+            else:
+                sheets = read_plans(args.string_plans, args.module_wp)
+            server = create_rebuild_server(sheets, args.output_dir, args.core_console)
+        except Exception:
+            parser.exit(2, "Check trusted rebuild inputs, scope, units and sheet names.\n")
+        server.run("stdio")
+        return
+    if args.module_wp is not None:
+        parser.error("--module-wp requires --string-plans")
     try:
         site = demo() if args.demo else read_site(args.site)
         if args.output_dir and not args.output_dir.is_dir():

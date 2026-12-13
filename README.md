@@ -12,6 +12,9 @@ on Windows with AutoCAD installed, a DWG checked by reopening it.
 The [equipment workflow](#equipment-workflow) adds a schematic, DC cable
 checks, quantities, optional costs and two local MCP cross-checks.
 
+[Large arrays and recovered string drawings](#large-arrays-and-recovered-string-drawings)
+include a 4 MWp example and native coordinate checks.
+
 ## Try it in a minute
 
 Install from a reviewed release checkout with Python 3.12. Run these commands
@@ -353,3 +356,67 @@ It creates temporary synthetic files. [Contributions](CONTRIBUTING.md) welcome.
 
 Independent MIT-licensed project. AutoCAD is a trademark of Autodesk.
 No endorsement by Autodesk or OpenAI is implied.
+
+## Large arrays and recovered string drawings
+
+These modes use a dedicated MCP tool list instead of the small-site design
+workflow. Only use trusted files. Choose one source at launch. For example,
+create an empty output directory and run the synthetic 4 MWp case:
+
+```sh
+mkdir drawings
+autocad-pv-mcp --rows examples/rows.json --output-dir drawings
+```
+
+- `--rows` generates rotated projected rows with uniform modules, explicit
+  pitch, horizontal gaps, series length and sequential inverter grouping.
+  Projected depth and all distances are in mm. Positive angles rotate
+  counterclockwise from X. The last inverter can be partially populated.
+  This is geometric planning only. No site clipping, shading, voltage,
+  tracker or inverter checks are implied. The example uses 6,400 modules
+  and 320 strings. Each frame allows up to 20,000 modules.
+- `--string-plans saved.pvprj --module-wp 500` reads supported saved
+  Visu3D/StrangPlanN.xml diagrams in place. Check the uniform module
+  wattage and original plan count separately. Each plan stays in its
+  own projected XY frame. Supported subset: metre coordinates, layer
+  IDs 0–3, four-sided outlines (0.5–4 m²), unique four-part numeric
+  CONFIGNUMBER anchors inside or within 0.1 mm of their panel, and
+  ordered cable chains with three or more vertices within 10 mm of
+  panel centres. Label or connection ambiguity fails closed. Boundaries,
+  carrier frames, two-point strokes and symbols are outside this import.
+  This is not a general 3D reader.
+- `--rebuild-json sheet.json` accepts a normalized schedule. Repeat the
+  flag for additional independent sheets. Convert inserts and units in
+  the trusted source application first. Native customer DWGs are never
+  opened by this server. Minimal example:
+
+```json
+{"name":"Zone1","expected_modules":1,"expected_wp":500,
+ "features":[{"key":"M1","kind":"MODULE","wp":500,
+ "xy":[[0,0],[1100,0],[1100,2000],[0,2000]]}]}
+```
+
+Use unique alphanumeric keys (dots, hyphens and underscores allowed
+after the first character). MODULE, EV and FRAME are simple polygons
+without a repeated closing vertex. STRING and TRACE are open polylines.
+Only modules have wattage. All vertices use mm.
+
+1. Call `pv_rebuild_summary` for counts and projected overlaps above
+   1 mm². The scan stops at 1,000 pairs per sheet. Review projection
+   effects before interpreting overlaps as physical interference.
+2. Use `pv_rebuild_page` with the sheet name and an offset for raw geometry.
+3. For TRACE records named like INV1-17, `pv_trace_strings` accepts
+   labels such as `[{"name":"S1","inverter":"INV1","count":20,"anchor":[100,200]}]`
+   and explicit `endpoint_mm` and `anchor_mm` radii. Each trace endpoint
+   must identify a single module centre. Strokes within one module are
+   ignored. Chains must uniquely fit the supplied inverter, length and
+   label position with full coverage. Order starts at the label, with
+   no polarity inferred.
+4. With output enabled, call `pv_export_rebuild` with a sheet name.
+   Set `dwg` true only with a trusted `--core-console` executable
+   configured. A new folder contains layout.dxf, geometry.csv and
+   comparison.json plus optional layout.dwg and verify.txt. After
+   reopening each drawing the adapter checks units, polyline IDs, layers,
+   closure and ordered XY vertices within 0.01 mm of the normalized
+   model. Verification excludes text appearance and source conversion.
+   Discard incomplete exports. Treat outputs as private.

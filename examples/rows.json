@@ -1,0 +1,14 @@
+{
+  "name": "Field-A",
+  "module_wp": 625,
+  "width_mm": 1134,
+  "projected_depth_mm": 2110,
+  "gap_mm": 20,
+  "pitch_mm": 4800,
+  "row_count": 80,
+  "modules_per_string": 20,
+  "strings_per_row": 4,
+  "strings_per_inverter": 16,
+  "origin_mm": [0, 0],
+  "angle_deg": 12
+}

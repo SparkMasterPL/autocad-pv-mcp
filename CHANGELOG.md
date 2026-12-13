@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0rc1
+
+- Rebuild independent source planes from saved string diagrams or normalized outlines.
+- Generate projected multi-MWp tables, check overlaps and trace unbranched circuits.
+- Compare exported DXF and native DWG vertices against keyed input geometry.
+
 ## 0.4.0rc1
 
 - Reconcile existing multi-field schedules, mixed ratings and saved string lengths.
