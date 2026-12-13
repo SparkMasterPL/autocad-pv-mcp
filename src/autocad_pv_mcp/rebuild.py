@@ -16,15 +16,16 @@ from .native import SAVE, _run
 
 Key = Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,47}$")]
 Coord = Annotated[float, Field(strict=True, ge=-1e10, le=1e10, allow_inf_nan=False)]
-COLORS = {"MODULE": 4, "STRING": 1, "TRACE": 30, "EV": 3, "FRAME": 8}
-OPEN = {"TRACE", "STRING"}
+COLORS = {"MODULE": 4, "STRING": 1, "TRACE": 30, "EV": 3, "FRAME": 8,
+          "AC": 5, "DC": 30, "KEEP": 6, "AISLE": 3, "SURFACE": 7}
+OPEN = {"TRACE", "STRING", "AC", "DC"}
 
 
 class Feature(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
     key: Key
-    kind: Literal["MODULE", "STRING", "TRACE", "EV", "FRAME"]
-    xy: tuple[tuple[Coord, Coord], ...] = Field(min_length=2, max_length=512)
+    kind: Literal["MODULE", "STRING", "TRACE", "EV", "FRAME", "AC", "DC", "KEEP", "AISLE", "SURFACE"]
+    xy: tuple[tuple[Coord, Coord], ...] = Field(min_length=2, max_length=4096)
     wp: int = Field(default=0, strict=True, ge=0, le=3000)
 
     @model_validator(mode="after")

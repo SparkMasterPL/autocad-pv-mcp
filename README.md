@@ -70,6 +70,76 @@ and **78 modules / 35.1 kWp**. These dimensions and offsets are example inputs.
    Add `--output-dir` with a pre-existing, private directory to enable
    exports. Each call creates a fresh subfolder. The original stays untouched.
 
+## Independent proposals on a pinned drawing
+
+Use a trusted local file and an existing private output directory. With DXF
+or a supported PVPRJ omit the console unless native output is needed. Example
+for a Windows machine with AutoCAD installed:
+
+```powershell
+autocad-pv-mcp --underlay C:\PV\base.dwg --output-dir C:\PV\review --core-console "C:\Program Files\Autodesk\AutoCAD 2026\accoreconsole.exe"
+```
+
+1. Call `pv_underlay` for handles and suggested keepouts, paging by offset.
+   CAD accepts model-space mm/cm/m, closed zero-width LW polylines, hatch
+   paths and circles. Bulges are flattened. Review each hatch ring and
+   select holes explicitly. Recognized hazard layer or block names suggest
+   hard masks, with bounding boxes for inserts. Check omitted items,
+   unresolved external references, unnamed geometry and heights manually.
+   Unsupported marked obstacles block a proposal. PVPRJ imports only
+   MODULAREA and BARREDAREAS geometry from supported dimension plans.
+2. Call `pv_propose` with a request like this synthetic example. Replace
+   the handle and every electrical design assumption before use.
+
+```
+{"request":{"boundary":"2F","exclude":[],"manual":[],"module":"Example-500",
+"wp":500,"width":1100,"height":2100,"edge":500,"clearance":300,"gap_x":40,
+"gap_y":150,"angles":[0,5],"max_system_v":1000,"target_dc_ac":1.15,
+"cold_voc_mv":50000,"low_vmp_mv":30000,"high_vmp_mv":43000,
+"operating_ma":13000,"short_ma":18000,"route_clearance":150,
+"dc_drop":3000,"ac_drop":2000,"spare_pct":10}}
+```
+
+   All XY, footprints and vertical runs are mm. Use projected module sizes.
+   Optional manual polygons, fixed inverter stations and AC collector share
+   the drawing frame. Pair max_span and aisle to reserve access strips.
+   The search ranks two orientations and sampled offsets at each supplied
+   angle, then assigns strings, allowing up to 59 removals for feasibility.
+   Use module_limit if needed. Maximum 5,000 panels per proposal. Model
+   each exposure separately. The solver does not predict energy or shading.
+3. Use the returned proposal_id (last four retained). `pv_export_proposal`
+   produces a new review.html, proposal.json, geometry and planning CSVs,
+   strings, cables, takeoff, DXF and surface.obj (horizontal, metres, Y up,
+   local lower left, without module blocks). Optional dwg=true reopens
+   generated DWG to verify geometry. LINK represents centre-to-centre runs.
+   AC stops at the local collector. DC includes separate conductors. Inspect
+   provisional risers, cabinet space, crossings, shared paths and allowances.
+4. Call `pv_proposal_exchange` with optional numeric observed totals to
+   compute deltas. Transfer OBJ or schedules by an independently verified
+   application workflow. `--designer-csv` accepts a normalized geometry.csv
+   in the same coordinate system. `pv_compare_drawing` compares module
+   centres and footprint overlap and can also read companion evidence via
+   --pvsol-project or --pvmanager-export with --sav-sha256 (see below).
+   Supported SAV checks establish file identity only. For PVPRJ underlays,
+   `pv_compare_saved_plane` takes proposal_id and uniform reference_wp.
+   After generation it verifies the source digest, matches one saved string
+   drawing by geometry (not sheet number), and checks labels and circuits.
+   This mode does not write proprietary projects or run vendor simulators.
+
+### Equipment screening limits
+
+The homogeneous fleet search uses three CX-P2 presets. Check current
+regional revisions against the [36 kW manual](https://info-support.sungrowpower.com/application/pdf/2023/05/10/SG25_30_33_36_40_50CX-P2-UEN-Ver15-202305.pdf#page=117),
+[75 kW data sheet](https://info-support.sungrowpower.com/datasheet-materials/1cb442be-4d2c-4a92-b7b4-99527176776c.pdf#page=2)
+and [larger series manual](https://info-support.sungrowpower.com/product-materials/dafd7d69-b2e5-4ddb-9ac8-c62a9d0e2a4e.pdf#page=119).
+Screening caps are 50/105/175 kWp DC and 4/8/12 trackers per unit with
+at most two equal strings per tracker. Assumed envelopes are 30 A operating,
+40 A short circuit per tracker, 200–1,000 V MPP and cold Voc strictly below
+the lower of 1,100 V and the supplied system limit. Confirm individual
+connector limits, temperature and bifacial factors, full-power window,
+protection, cable size and voltage drop separately. These are engineering
+review scenarios only. No construction approval or procurement quantities.
+
 ## Native DWG on Windows
 
 With a licensed AutoCAD installation, add `--core-console` and the absolute
@@ -389,8 +459,8 @@ autocad-pv-mcp --rows examples/rows.json --output-dir drawings
   This is not a general 3D reader.
 - `--rebuild-json sheet.json` accepts a normalized schedule. Repeat the
   flag for additional independent sheets. Convert inserts and units in
-  the trusted source application first. Native customer DWGs are never
-  opened by this server. Minimal example:
+  the trusted source application first. This rebuild mode takes normalized data. Use
+  the separate --underlay option for trusted native drawings. Minimal example:
 
 ```json
 {"name":"Zone1","expected_modules":1,"expected_wp":500,

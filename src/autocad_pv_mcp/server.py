@@ -306,7 +306,9 @@ def main():
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--site", type=Path)
     source.add_argument("--demo", action="store_true")
+    source.add_argument("--underlay", type=Path)
     source.add_argument("--maps", action="store_true")
+    parser.add_argument("--designer-csv",type=Path)
     parser.add_argument("--map-snapshot", type=Path)
     parser.add_argument("--surface-grid", type=Path)
     parser.add_argument("--google-solar", action="store_true")
@@ -320,6 +322,8 @@ def main():
     parser.add_argument("--pvmanager-export", type=Path)
     parser.add_argument("--sav-sha256")
     args = parser.parse_args()
+    if args.designer_csv and not args.underlay:
+        parser.error("--designer-csv requires --underlay")
     if args.core_console:
         exe = args.core_console
         if (sys.platform != "win32" or not args.output_dir or not exe.is_absolute()
@@ -335,6 +339,21 @@ def main():
         return
     if args.google_solar or args.map_snapshot or args.surface_grid:
         parser.error("--google-solar, --map-snapshot and --surface-grid require --maps")
+    if args.underlay:
+        from .underlay import load
+        from .concept_server import create
+        from .concept_export import read_reference
+        if args.module_wp is not None or (args.output_dir and not args.output_dir.is_dir()):
+            parser.error("Check output directory. Set module power inside the request.")
+        try:
+            peers = asyncio.run(snapshots(args.pvsol_project,args.pvmanager_export,args.sav_sha256))
+            reference = read_reference(args.designer_csv) if args.designer_csv else None
+            server = create(load(args.underlay, args.core_console), args.output_dir, args.core_console,
+                            reference,peers,args.underlay if args.underlay.suffix.lower()==".pvprj" else None)
+        except Exception:
+            parser.exit(2, "Check trusted underlay, units, available geometry and references.\n")
+        server.run("stdio")
+        return
     if args.rebuild_json or args.string_plans or args.rows:
         from .rows import Rows
         from .rebuild import read_sheet

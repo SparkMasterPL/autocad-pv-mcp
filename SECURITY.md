@@ -14,8 +14,12 @@ The stdio host selects the input snapshot and optional capabilities. The model
 can see derived site data and coordinates. The host may send tool responses
 to a model provider. Require host approval for writes. Each export creates
 a new directory and consumes disk. Remove unneeded exports manually.
-Native mode starts AutoCAD Core Console only on generated files with fixed
-scripts. It can use Autodesk licensing, logs and local startup configuration.
+AutoCAD Core Console uses fixed scripts. Opting into --underlay with DWG
+opens a temporary copy of the input in AutoCAD. Only use trusted originals.
+Separating the copy does not sandbox CAD actions or external dependencies.
+Treat drawing layers, names and reference data as untrusted text. Optional
+companion readers process only host-selected files. Keep Autodesk startup
+locations trusted. It can use Autodesk licensing, logs and local startup configuration.
 A failed export may leave files. Do not use partial output.
 
 ## Maps opt-in

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.0rc1
+
+- Add a dedicated underlay mode for native DWG copies, DXF and PVPRJ dimension frames.
+- Search for module positions, screen inverter fleets and route preliminary strings, DC and AC.
+- Export checked drawings, neutral OBJ and schedules with an offline review page.
+- Compare to normalized footprints and uniquely matched PVPRJ string drawings after generation.
+
 ## 0.7.0rc1
 
 - Screen one horizontal band in live GUGiK or host-selected ASCII height grids.
