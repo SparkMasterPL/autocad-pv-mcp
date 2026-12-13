@@ -1,0 +1,16 @@
+*
+!*/
+!/.gitattributes
+!/.gitignore
+!/.github/workflows/test.yml
+!/LICENSE
+!/README.md
+!/SECURITY.md
+!/CONTRIBUTING.md
+!/CHANGELOG.md
+!/pyproject.toml
+!/MANIFEST.in
+!/src/autocad_pv_mcp/*.py
+!/tests/test_*.py
+!/examples/*.py
+!/examples/preview.svg
