@@ -40,9 +40,10 @@ class ProtocolTests(unittest.TestCase):
             async with ClientSession(reader, writer) as session:
                 await session.initialize()
                 tools = (await session.list_tools()).tools
-                expected = {"pv_site", "pv_compare", "pv_modules", "pv_design_dc", "pv_strings"}
+                expected = {"pv_site", "pv_compare", "pv_modules", "pv_design_dc", "pv_strings",
+                            "pv_catalog", "pv_engineer", "pv_takeoff"}
                 if folder:
-                    expected.update(("pv_export", "pv_export_dc"))
+                    expected.update(("pv_export", "pv_export_dc", "pv_export_package"))
                 self.assertEqual({t.name for t in tools}, expected)
                 for tool in tools:
                     self.assertEqual(tool.annotations.read_only_hint, not tool.name.startswith("pv_export"))
@@ -62,6 +63,16 @@ class ProtocolTests(unittest.TestCase):
                 self.assertEqual(page["modules_xy"][0][0], "M0005")
                 bad = await session.call_tool("pv_modules", {"plan_id": key, "limit": 101})
                 self.assertTrue(bad.is_error)
+                from examples.engineering_demo import arguments
+                self.assertEqual(len((await invoke("pv_catalog"))["modules"]), 4)
+                package = await invoke("pv_engineer", plan_id=key, **arguments())
+                pk = package["package_id"]
+                quote = await invoke("pv_takeoff", package_id=pk)
+                self.assertEqual(quote["summary"]["net_pln_gr"], 7501700)
+                if folder:
+                    saved = await invoke("pv_export_package", package_id=pk)
+                    self.assertIn("single-line.dxf", saved["files"])
+                    self.assertIn("bom.csv", saved["files"])
                 from examples.dc_demo import LIMITS, POSITIONS
                 dc = await invoke("pv_design_dc", plan_id=key, limits=LIMITS.model_dump(),
                                   candidates=[p.model_dump() for p in POSITIONS])

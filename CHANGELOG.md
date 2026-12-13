@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0rc1
+
+- Add four tools for equipment data, DC cable screening, material quantities and optional costs.
+- Draw a DC single line in SVG and DXF with optional verified native DWG output.
+- Compare single-field PV*SOL wiring and check PV Manager file identity through optional local MCP readers.
+- Extend the Polish A3 report with the diagram, cable schedule and net cost table.
+
 ## 0.2.0rc1
 
 - Add DC string screening, tracker allocation, candidate ranking and 2D routing.

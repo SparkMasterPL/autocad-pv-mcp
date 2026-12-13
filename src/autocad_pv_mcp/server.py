@@ -1,5 +1,6 @@
 """One operator-selected site per stdio process."""
 import argparse
+import asyncio
 import json
 import sys
 from importlib.metadata import version
@@ -14,6 +15,9 @@ from .drawing import demo, export, read_site
 from .native import convert, native_export
 from .dc import Limits, Position, design
 from .report import export_set
+from .engineering import CATALOG, CableStudy, Prices, Scenario, engineer
+from .peers import snapshots
+from .bundle import deliver
 from .layout import compare
 
 READ = ToolAnnotations(read_only_hint=True, destructive_hint=False, open_world_hint=False)
@@ -21,12 +25,14 @@ WRITE = ToolAnnotations(read_only_hint=False, destructive_hint=False,
                         idempotent_hint=False, open_world_hint=False)
 
 
-def create_server(site, output=None, console=None):
+def create_server(site, output=None, console=None, reference=None):
     server = MCPServer(name="autocad-pv-mcp", version=version("autocad-pv-mcp"),
                        instructions="Preliminary 2D study only. Use operator-supplied dimensions "
                        "and clearances in mm. Confirm before creating files or drawings.")
     plans = {}
     studies = {}
+    packages = {}
+    reference = reference or {}
 
     def study(key):
         if key not in studies:
@@ -100,7 +106,51 @@ def create_server(site, output=None, console=None):
         return json.dumps([dict(**c.info(dc.limits, dc.plan.watt), module_order=c.ids)
                            for c in dc.circuits[offset:offset+limit]])
 
+    @server.tool(annotations=READ, structured_output=False)
+    def pv_catalog() -> str:
+        """List sourced module, inverter and cable specifications plus configured companion readers."""
+        return json.dumps(dict(**CATALOG, pvsol_connected="wiring" in reference,
+                               pvmanager_connected="verification" in reference))
+
+    @server.tool(annotations=READ, structured_output=False)
+    def pv_engineer(plan_id: str, case: Scenario, candidates: list[Position],
+                    settings: CableStudy, prices: Prices | None = None) -> str:
+        """Prepare a DC review set. Use supplied engineering extrema, corrected Iz and lengths.
+        Prices in grosz are optional. Enforce all configured peer checks. Retain four sets.
+        """
+        try:
+            pkg = engineer(lookup(plan_id), case, candidates, settings, prices, reference)
+        except ValueError as exc:
+            raise ToolError(str(exc)) from None
+        key = token_hex(8)
+        packages[key] = pkg
+        if len(packages) > 4:
+            del packages[next(iter(packages))]
+        return json.dumps(dict(package_id=key, **pkg.summary()))
+
+    @server.tool(annotations=READ, structured_output=False)
+    def pv_takeoff(package_id: str) -> str:
+        """Return material and cost lines in grosz and cable calculations, with peer check scope."""
+        if package_id not in packages:
+            raise ToolError("Unknown or expired package")
+        pkg = packages[package_id]
+        return json.dumps(dict(summary=pkg.summary(), items=pkg.lines, circuits=pkg.cables))
+
     if output is not None:
+        @server.tool(annotations=WRITE, structured_output=False)
+        def pv_export_package(package_id: str, dwg: bool = False) -> str:
+            """Create a new private review set with prices if supplied, DC drawing, single line,
+            BOM, schedules and report. Optional DWG checks both drawings.
+            """
+            if package_id not in packages or (dwg and console is None):
+                raise ToolError("Check package ID and native export configuration")
+            try:
+                folder = deliver(packages[package_id], output, console if dwg else None)
+                files = sorted(p.name for p in (Path(output)/folder).iterdir() if p.is_file())
+            except Exception:
+                raise ToolError("Incomplete package. Do not rely on partial files.") from None
+            return json.dumps(dict(folder=folder, files=files, dwg_counts_verified=dwg))
+
         @server.tool(annotations=WRITE, structured_output=False)
         def pv_export_dc(design_id: str, dwg: bool = False) -> str:
             """Export DC overlay, schedules, SVG and Polish printable report. Optional
@@ -152,6 +202,9 @@ def main():
     source.add_argument("--demo", action="store_true")
     parser.add_argument("--output-dir", type=Path)
     parser.add_argument("--core-console", type=Path)
+    parser.add_argument("--pvsol-project", type=Path)
+    parser.add_argument("--pvmanager-export", type=Path)
+    parser.add_argument("--sav-sha256")
     args = parser.parse_args()
     if args.core_console:
         exe = args.core_console
@@ -164,7 +217,11 @@ def main():
             raise ValueError
     except Exception:
         parser.exit(2, "Check trusted DXF boundaries, units and existing output directory.\n")
-    create_server(site, args.output_dir, args.core_console).run("stdio")
+    try:
+        reference = asyncio.run(snapshots(args.pvsol_project, args.pvmanager_export, args.sav_sha256))
+    except Exception:
+        parser.exit(2, "Check companion wheel versions, local inputs, SAV marker and digest.\n")
+    create_server(site, args.output_dir, args.core_console, reference).run("stdio")
 
 
 if __name__ == "__main__":

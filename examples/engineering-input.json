@@ -1,0 +1,53 @@
+{
+  "case": {
+    "module": "TSM-450NEG9R.28",
+    "inverter": "SUN2000-6KTL-L1",
+    "min_cell_c": -15,
+    "voc_margin_permille": 20,
+    "vmp_min_mv": 35500,
+    "vmp_max_mv": 51000,
+    "imp_max_ma": 11000,
+    "isc_design_ma": 14500,
+    "envelope_width_mm": 1200,
+    "envelope_height_mm": 800,
+    "route_clearance_mm": 120
+  },
+  "candidates": [
+    {
+      "x_mm": 2000,
+      "y_mm": 550
+    },
+    {
+      "x_mm": 7000,
+      "y_mm": 550
+    },
+    {
+      "x_mm": 12000,
+      "y_mm": 550
+    },
+    {
+      "x_mm": 18500,
+      "y_mm": 550
+    }
+  ],
+  "settings": {
+    "iz4_ma": 23000,
+    "iz6_ma": 30000,
+    "resistance_permille": 1250,
+    "drop_limit_bp": 50,
+    "extra_per_end_mm": 2500,
+    "jumper_per_string_mm": 3000,
+    "other_loop_mohm": 50,
+    "spare_pct": 10
+  },
+  "prices": {
+    "basis": "example",
+    "module_gr": 32000,
+    "inverter_gr": 420000,
+    "cable4_gr_m": 320,
+    "cable6_gr_m": 470,
+    "mounting_gr_module": 19000,
+    "labor_gr_module": 18000,
+    "other_gr_total": 250000
+  }
+}

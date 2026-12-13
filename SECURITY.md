@@ -17,3 +17,15 @@ a new directory and consumes disk. Remove unneeded exports manually.
 Native mode starts AutoCAD Core Console only on generated files with fixed
 scripts. It can use Autodesk licensing, logs and local startup configuration.
 A failed export may leave files. Do not use partial output.
+## Companion inputs and costs
+
+Install trusted, reviewed companion wheels in the same environment. The two
+optional readers run as separate local stdio processes at startup. Paths and
+the expected file digest are command-line arguments and may be visible to
+local process inspection. Supply fixed, trusted copies. Restart after changes.
+An EXCH marker and matching hash only identify bytes against a trusted digest.
+They cannot establish content accuracy, provenance or compatibility.
+
+Prices supplied via tools can appear in the model context, client logs, CSV,
+HTML and JSON. Use fictitious rates for public examples. Omit prices entirely
+for a quantity-only package. Treat generated packages as private working files.

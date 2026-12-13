@@ -9,6 +9,9 @@ on Windows with AutoCAD installed, a DWG checked by reopening it.
 
 ![Synthetic rooftop with two excluded zones, 80 portrait modules versus 78 landscape modules](examples/preview.svg)
 
+The [equipment workflow](#equipment-workflow) adds a schematic, DC cable
+checks, quantities, optional costs and two local MCP cross-checks.
+
 ## Try it in a minute
 
 Install from a reviewed release checkout with Python 3.12. Run these commands
@@ -75,7 +78,7 @@ below if the host filters the subprocess environment.
 command = "C:/pv/venv/Scripts/autocad-pv-mcp.exe"
 args = ["--site", "C:/pv/roof.dxf", "--output-dir", "C:/pv/output", "--core-console", "C:/Program Files/Autodesk/AutoCAD 2026/accoreconsole.exe"]
 env_vars = ["ProgramData", "ProgramFiles", "ProgramFiles(x86)", "CommonProgramFiles", "CommonProgramFiles(x86)", "windir", "COMSPEC", "TMP"]
-tool_timeout_sec = 210
+tool_timeout_sec = 395
 ```
 
 Ask the client to export the chosen plan as DWG. Core Console converts
@@ -95,6 +98,10 @@ closed. No Autodesk component ships with this project.
 | `pv_design_dc` | Screen string limits, place inverters and route circuits | Always available |
 | `pv_strings` | Ordered module IDs, lengths, MPPT and voltage ranges | Always available |
 | `pv_export_dc` | Review set with optional native DWG | `--output-dir` and console for DWG |
+| `pv_catalog` | Source-linked equipment and companion availability | Always available |
+| `pv_engineer` | Screen the selected layout and retain a package ID | Always available |
+| `pv_takeoff` | Cable results, quantities and optional rates by package ID | Always available |
+| `pv_export_package` | Export drawings, report and schedules by package ID | `--output-dir` and console for DWG |
 | `pv_export` | `layout.dxf` and `modules.csv` | `--output-dir` |
 | `pv_export_dwg` | Both files plus a verified `layout.dwg` | Both output and console |
 
@@ -161,6 +168,76 @@ another and pass under modules or equipment. This conceptual routing
 does not specify polarity, pairing, bends, supports, vertical runs, conductor
 sizes, harness lengths or protection. Do not use the XY totals as a cable
 order. Review the schedules alongside the 2D plan for dense drawings.
+
+## Equipment workflow
+
+![Synthetic DC diagram with eight strings and four inverters](examples/single-line.svg)
+
+1. Start with the demo comparison above and read `pv_catalog`. Supply the best
+   layout's `plan_id` alongside the fields in [engineering-input.json](examples/engineering-input.json)
+   to `pv_engineer`. Keep the returned `package_id`. The process retains four packages.
+2. Call `pv_takeoff` with that ID. The demo has 8 strings of 10 modules,
+   4 single-phase inverters and an estimated 94 m of 4 mm² plus 46 m of
+   6 mm² cable including spare. This exercises the DC side only. AC phase
+   allocation, protection, earthing and permission to connect remain external.
+3. Use `pv_export_package` with the same ID. It adds `single-line.svg`,
+   `single-line.dxf`, `bom.csv`, `cables.csv` and `engineering.json` to the DC
+   set. With `dwg=true` it converts and reopens both drawings. Layer counts
+   and units are checked. Inspect dimensioning and connectivity separately.
+4. The example uses fictional net prices and totals PLN 75,017.00.
+   Supply `basis="operator"` and all rates as integer grosz in the optional
+   `prices` object, or omit the object to leave costs blank. Mounting and
+   labor scale per module. Other costs are a single allowance. The estimate
+   excludes any work or equipment outside these lines and excludes VAT.
+
+### How the screening works
+
+The built-in selection covers [Trina Solar NEG9R.28](https://static.trinasolar.com/sites/default/files/Datasheet_Vertex%20S%2B_NEG9R.28_EN_2024_C_web.pdf#page=2)
+440–455 Wp and [Huawei SUN2000 L1](https://solar.huawei.com/dam/asset/view/1e029d00296a4b87a9823fd083db547e.pdf#page=2)
+3, 4, 5 and 6 kW. Verify the exact market, model revision and operating
+conditions before use. Model dimensions must match the layout. The tool
+uses the inverter's recommended maximum PV watts as a hard cap. It rounds
+cold Voc up to mV after applying the linear temperature coefficient relative
+to 25 °C and the supplied margin in thousandths. Enter independently verified
+per-module Vmp and current extrema. Startup and power curves require separate
+checks. The demo's margins, temperatures and route allowances are illustrative.
+
+The tool screens [Nexans 4 mm²](https://latrivenetacavi.nexans.com/en/products/industrial-and-logistics/industrial-Dca-class/NPE%C2%AE-SUN-P38533/product~038021106~.html)
+then [6 mm²](https://latrivenetacavi.nexans.com/en/products/industrial-and-logistics/industrial-Dca-class/NPE%C2%AE-SUN-P38533/product~038023102~.html).
+Enter allowable currents in mA after site-specific [installation and thermal corrections](https://www.electrical-installation.org/enwiki/General_method_for_cable_sizing).
+Zero excludes a size. Corrected capacity must cover design Isc. Cable length
+sums both terminal runs once, allowances for each end and extra jumper length.
+Account independently for supplied module leads, contact resistances and
+other series resistance in `other_loop_mohm`. Recheck every jumper on site.
+
+Voltage drop uses maximum operating current times total resistance. Multiply
+the listed resistance at 20 °C by installed length in km and
+`resistance_permille / 1000`, then add other loop resistance in matching units.
+Drop rounds up to mV and must respect both `drop_limit_bp` (50 means 0.50%
+of minimum string Vmp) and the minimum MPPT voltage at the inverter.
+The purchase estimate adds spare to the total per size and rounds up to metres.
+A failed circuit rejects that package. No automatic rerouting is attempted.
+
+### Optional local MCP comparison
+
+Install the reviewed 0.1.0rc1 wheels for [pvprj-mcp](https://github.com/SparkMasterPL/pvprj-mcp)
+and/or [pvmanager-mcp](https://github.com/SparkMasterPL/pvmanager-mcp) in this server's
+virtual environment. Append the desired options to its startup arguments.
+
+- `--pvsol-project PATH` compares the module count in one field, saved assignment
+  audit and ordered inverter / MPPT / string counts and lengths. It cannot
+  match physical module positions, identities, models or simulation results.
+- Pair `--pvmanager-export PATH` with `--sav-sha256 HEX` from an independent
+  trusted record. The reader checks the EXCH marker and exact file fingerprint.
+  It does not import structural design, components or prices.
+
+The server reads the chosen files once through fixed local stdio tools.
+A failed read stops startup. A mismatched PV*SOL topology stops `pv_engineer`.
+Only the equipment workflow applies the comparison. The earlier geometry
+and manual DC tools remain independent. Missing readers are reported as
+`absent` when their file options are omitted. Use `python examples/engineering_demo.py`
+to generate reader fixtures in a new local directory. These synthetic files
+exercise the protocol only. Never use them in the vendor applications.
 
 ## Geometry and limits
 
