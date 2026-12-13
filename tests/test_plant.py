@@ -104,7 +104,10 @@ class PlantTests(unittest.TestCase):
             with (root/"protection.csv").open(encoding="utf-8") as f:
                 self.assertEqual({r["circuit"] for r in csv.DictReader(f)},
                                  {"S01", "S02", "INV1", "EV", "PCS", "BESS", "PCC"})
-            self.assertIn("UNMANAGED_TOTAL", (root/"report.html").read_text(encoding="utf-8"))
+            html = (root/"report.html").read_text(encoding="utf-8")
+            self.assertIn("UNMANAGED_TOTAL", html)
+            self.assertEqual(html.count('<div class="flow"><span>'), 3)
+            self.assertNotIn('<div class="flow"><strong>', html)
             for name in ("network", "layout", "single-line"):
                 doc = ezdxf.readfile(root/(name+".dxf"))
                 self.assertFalse(doc.audit().has_errors)

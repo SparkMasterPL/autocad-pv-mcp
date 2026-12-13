@@ -80,7 +80,7 @@ def pages(p, diagram):
     peak = max(max(row[5], row[6]) for row in flows)
     for title, *_, power, limit, reserve in flows:
         color = "#ae4619" if reserve < 0 else "#066b70"
-        bars.append(f'<div class="flow"><strong>{title}</strong>'
+        bars.append(f'<div class="flow"><span>{title}</span>'
                     f'<div class="axis"><div style="width:{power*100/peak}%;background:{color}"></div>'
                     f'<i style="left:{limit*100/peak}%"></i></div>'
                     f'<b style="color:{color}">{power/1000:g} / {limit/1000:g} kW</b></div>')
@@ -133,7 +133,7 @@ def export_plant(p, output, console=None):
     html = html.replace(old, plan).replace("Obrys modułu", "Rzut modułu")
     html = html.replace("</html>", pages(p, schematic)+"</html>")
     html = html.replace("</style>", ".energy svg{height:auto;max-height:133mm}"
-                        ".flow{display:grid;grid-template-columns:24% 1fr 18%;gap:16px;"
+                        ".flow{display:grid;grid-template-columns:25% 1fr 18%;gap:16px;"
                         "align-items:center;margin:10px 0}.axis{position:relative;background:#edf2f6}"
                         ".axis div{height:13px}.axis i{position:absolute;height:21px;width:2px;"
                         "background:#16293f;top:-4px}.flow b{text-align:right}"
