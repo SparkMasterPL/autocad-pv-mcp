@@ -228,16 +228,12 @@ def deliver(plan, output, exe=None):
         "key kind xy_mm vertical_mm",
         ((r["key"], r["kind"], r["xy_mm"], r["drop_mm"]) for r in plan["traces"]),
     )
+    from .quotation import takeoff
+
     table(
         folder / "takeoff.csv",
         "item unit quantity",
-        [
-            (plan["inputs"]["module"], "pcs", len(plan["modules"])),
-            (plan["summary"]["equipment"]["model"], "pcs", len(plan["stations"])),
-            ("DC", "m", plan["quantities"]["DC"]["with_spare_m"]),
-            ("AC", "m", plan["quantities"]["AC"]["with_spare_m"]),
-            ("XY_distinct_estimate", "m", plan["quantities"]["unique_ac_dc_xy_m"]),
-        ],
+        [*takeoff(plan), ("XY_distinct_estimate", "m", plan["quantities"]["unique_ac_dc_xy_m"])],
     )
     table(folder / "planning.csv", "field value", exchange(plan).items())
     return result

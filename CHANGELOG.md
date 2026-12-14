@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.0rc1
+
+- Add opt-in trusted catalog ingestion and exact part pricing for underlay proposals.
+- Check dated terms, stock and order units, compare vendors and export a separate net draft.
+
 ## 0.9.0rc1
 
 - Identify overlapping roof exclusions and expose the reasons and remaining uncertainty.

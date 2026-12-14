@@ -29,6 +29,7 @@ def create(
     returned_file=None,
     returned_sha=None,
     backup=None,
+    supply_bundle=None,
 ):
     server = MCPServer(
         name="autocad-pv-mcp",
@@ -248,4 +249,8 @@ def create(
             except Exception:
                 raise ToolError("Unverified export. Discard partial files.") from None
 
+    if supply_bundle is not None:
+        from .quotation import attach
+
+        attach(server, find, output, supply_bundle)
     return server

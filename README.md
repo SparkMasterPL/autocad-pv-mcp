@@ -17,6 +17,8 @@ include a 4 MWp example and native coordinate checks.
 
 [Google Maps pins and Geoportal](#google-maps-pins-and-polish-geoportal-buildings) add optional Polish building measurements and CAD export.
 
+See the optional [private supplier workflow](SUPPLY.md) for catalog imports, price history and reviewed client drafts.
+
 ## Try it in a minute
 
 Install from a reviewed release checkout with Python 3.12. Run these commands

@@ -301,7 +301,7 @@ def create_rebuild_server(sheets, output=None, console=None):
     return server
 
 
-def main():
+def main(supply_bundle=None):
     parser = argparse.ArgumentParser(description="Preliminary PV layouts for one trusted DXF.")
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--site", type=Path)
@@ -325,7 +325,17 @@ def main():
     parser.add_argument("--backup-sha256")
     parser.add_argument("--pvsol-return",type=Path)
     parser.add_argument("--return-sha256")
+    parser.add_argument("--supply",type=Path,help="Local, private purchasing profile for an underlay")
     args = parser.parse_args()
+    if args.supply or supply_bundle is not None:
+        if not args.underlay or (args.supply and supply_bundle is not None):
+            parser.error("Use a single supply profile with an underlay")
+        if args.supply:
+            from .quotation import load_supply
+            try:
+                supply_bundle=load_supply(args.supply)
+            except Exception:
+                parser.exit(2, "Check operator-approved catalog, input format and source hashes.\n")
     if args.pvmanager_backup is not None or args.backup_sha256 is not None:
         import re
         if not (args.underlay and args.pvmanager_backup and
@@ -366,7 +376,7 @@ def main():
             reference = read_reference(args.designer_csv) if args.designer_csv else None
             server = create(load(args.underlay, args.core_console), args.output_dir, args.core_console,
                             reference,peers,args.underlay if args.underlay.suffix.lower()==".pvprj" else None,
-                            args.pvsol_return,args.return_sha256,backup)
+                            args.pvsol_return,args.return_sha256,backup,supply_bundle)
         except Exception:
             parser.exit(2, "Check trusted underlay, units, available geometry and references.\n")
         server.run("stdio")
