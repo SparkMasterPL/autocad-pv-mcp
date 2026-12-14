@@ -1,6 +1,6 @@
 """Read operator-pinned local sources. Never take paths or CAD commands from tools."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from hashlib import sha256
 from pathlib import Path
 import math
@@ -15,6 +15,7 @@ from shapely import Polygon, Point
 from shapely.affinity import scale
 
 from .native import _run
+from .obstacles import bind_hints, close_lines, marked, suspects
 from .string_plans import point
 
 DXFOUT = """(setvar "FILEDIA" 0)
@@ -22,11 +23,6 @@ DXFOUT = """(setvar "FILEDIA" 0)
 _.QUIT
 _Y
 """
-HAZARD = re.compile(
-    r"skylight|lichtkuppel|świetlik|swietlik|wyłaz|klapa dym|komin|chimney|"
-    r"hvac|wentyl|wywiew|czerpni|exhaust|pv-exclude|no[- ]go|keepout|wyłącze",
-    re.I,
-)
 
 
 def checked(poly):
@@ -52,6 +48,9 @@ class Source:
     skipped: list
     xrefs: int
     separate: bool = False
+    hints: dict = field(default_factory=dict)
+    reasons: dict = field(default_factory=dict)
+    unplaced: list = field(default_factory=list)
 
     def inventory(self):
         return dict(
@@ -67,18 +66,22 @@ class Source:
                     area_m2=round(p.area / 1e6, 3),
                     bounds_mm=list(p.bounds),
                     suggested_exclusion=k in self.hazards,
+                    review_hint=self.hints.get(k),
                 )
                 for k, p in self.boundaries.items()
             ],
         )
 
-    def plane(self, key, exclude):
+    def plane(self, key, exclude, cleared=()):
         if key in self.hazards or key in exclude or len(exclude) > 256:
             raise ValueError("Choose one boundary")
         if any(e["potential_obstacle"] for e in self.skipped):
             raise ValueError("Unresolved obstacle geometry")
         outer = self.boundaries[key]
-        keys = sorted(set(exclude) | self.hazards)
+        review = suspects(self, key)
+        if set(cleared) - review.keys() or set(cleared).intersection(exclude):
+            raise ValueError("Only review candidates can be released")
+        keys = sorted(set(exclude) | self.hazards | (review.keys() - set(cleared)))
         if self.separate:
             if exclude:
                 raise ValueError("Do not mix drawing frames")
@@ -106,9 +109,30 @@ def from_doc(doc, digest):
         if hazard:
             data.hazards.add(key)
 
+    labels, rings, circles, lines = [], {}, [], []
     for e in doc.modelspace():
         kind, layer, key = e.dxftype(), e.dxf.layer, e.dxf.handle
-        hazard = HAZARD.search(layer + " " + (e.dxf.name if kind == "INSERT" else ""))
+        hazard = marked(layer)
+        if kind == "INSERT":
+            hazard = (
+                hazard
+                or marked(e.dxf.name)
+                or any(marked(a.dxf.tag) or marked(a.dxf.text) for a in e.attribs)
+            )
+            block = e.block()
+            if block is not None and not block.block.is_xref:
+                hazard = hazard or any(
+                    marked(item.dxf.layer) or (item.dxftype() == "INSERT" and marked(item.dxf.name))
+                    for item in block
+                )
+        if kind in {"TEXT", "MTEXT"}:
+            if hazard or marked(e.plain_text()):
+                x, y, _ = e.dxf.insert
+                labels.append((key, Point(x * factor, y * factor), layer))
+            continue
+        if hazard and kind == "LINE":
+            lines.append(e)
+            continue
         try:
             if kind == "INSERT" and hazard:
                 from ezdxf import bbox
@@ -124,8 +148,9 @@ def from_doc(doc, digest):
                     box(bounds.extmin.x, bounds.extmin.y, bounds.extmax.x, bounds.extmax.y),
                     True,
                 )
+                data.reasons[key] = "marked_block_extent"
                 continue
-            if kind not in {"LWPOLYLINE", "HATCH", "CIRCLE"}:
+            if kind not in {"LWPOLYLINE", "POLYLINE", "HATCH", "CIRCLE"}:
                 if hazard and kind not in {"TEXT", "MTEXT", "DIMENSION"}:
                     raise ValueError
                 continue
@@ -140,6 +165,17 @@ def from_doc(doc, digest):
                     r / math.cos(math.pi / 128), quad_segs=32
                 )
                 add(key, layer, poly, hazard)
+                circles.append(key)
+                continue
+            if kind == "POLYLINE" and (
+                not e.is_2d_polyline
+                or not e.is_closed
+                or any(v.dxf.get("start_width", 0) or v.dxf.get("end_width", 0) for v in e.vertices)
+                or e.dxf.default_start_width
+                or e.dxf.default_end_width
+            ):
+                if hazard:
+                    raise ValueError
                 continue
             if kind == "LWPOLYLINE" and (not e.closed or e.has_width):
                 if hazard:
@@ -160,8 +196,12 @@ def from_doc(doc, digest):
                     raise ValueError
                 coords[-1] = coords[0]
                 add(k, layer, Polygon(coords), hazard)
+                if kind == "HATCH":
+                    rings.setdefault(key, []).append(k)
         except (ValueError, TypeError, ZeroDivisionError, ezdxf.DXFError):
             data.skipped.append(dict(handle=key, layer=layer, potential_obstacle=bool(hazard)))
+    close_lines(data, lines, add)
+    bind_hints(data, labels, rings, circles)
     if not data.boundaries:
         raise ValueError("No supported closed geometry")
     return data
@@ -186,7 +226,9 @@ def from_pvprj(file, digest):
             if b"<!" in raw or b"\0" in raw:
                 raise ValueError("Unsupported XML")
             root = ET.fromstring(raw.decode("utf-8-sig"))
-            layers = {layer.findtext("Id"): layer.findtext("Name") for layer in root.findall("Layers")}
+            layers = {
+                layer.findtext("Id"): layer.findtext("Name") for layer in root.findall("Layers")
+            }
             if (
                 root.tag != "PlanData"
                 or layers.get("0") != "MODULAREA"

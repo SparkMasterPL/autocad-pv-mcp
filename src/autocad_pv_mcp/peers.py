@@ -68,3 +68,15 @@ def reconcile(dc, data):
             raise ValueError("PV Manager fingerprint mismatch")
         status["pvmanager"] = "file_identity_only"
     return status
+
+
+async def observed_backup(path,digest):
+    """Digest check for operator-selected backups. Never grant EXCH transfer status."""
+    async with asyncio.timeout(60):
+        result=await read_peer("pvmanager-mcp",path,[
+            ("sav","pvmanager_inspect_export",{"export":"source"}),
+            ("verification","pvmanager_verify_export",{"export":"source","expected_sha256":digest})])
+        if result["verification"]["matches"] is not True or result["sav"]["sha256"]!=digest:
+            raise ValueError("Changed backup")
+        return dict(sha256=digest,exch_marker=result["sav"]["exch_marker"],
+                    scope="File fingerprint only. No binding to application state.")

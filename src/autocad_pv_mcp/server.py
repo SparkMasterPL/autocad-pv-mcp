@@ -321,7 +321,21 @@ def main():
     parser.add_argument("--pvsol-project", type=Path)
     parser.add_argument("--pvmanager-export", type=Path)
     parser.add_argument("--sav-sha256")
+    parser.add_argument("--pvmanager-backup",type=Path)
+    parser.add_argument("--backup-sha256")
+    parser.add_argument("--pvsol-return",type=Path)
+    parser.add_argument("--return-sha256")
     args = parser.parse_args()
+    if args.pvmanager_backup is not None or args.backup_sha256 is not None:
+        import re
+        if not (args.underlay and args.pvmanager_backup and
+                re.fullmatch("[0-9a-f]{64}",args.backup_sha256 or "")):
+            parser.error("Use --underlay, --pvmanager-backup and --backup-sha256 together.")
+    if args.pvsol_return is not None or args.return_sha256 is not None:
+        import re
+        if not (args.underlay and args.pvsol_return and
+                re.fullmatch("[0-9a-f]{64}",args.return_sha256 or "")):
+            parser.error("Use --underlay, --pvsol-return and --return-sha256 together.")
     if args.designer_csv and not args.underlay:
         parser.error("--designer-csv requires --underlay")
     if args.core_console:
@@ -346,10 +360,13 @@ def main():
         if args.module_wp is not None or (args.output_dir and not args.output_dir.is_dir()):
             parser.error("Check output directory. Set module power inside the request.")
         try:
+            from .peers import observed_backup
+            backup=asyncio.run(observed_backup(args.pvmanager_backup,args.backup_sha256)) if args.pvmanager_backup else None
             peers = asyncio.run(snapshots(args.pvsol_project,args.pvmanager_export,args.sav_sha256))
             reference = read_reference(args.designer_csv) if args.designer_csv else None
             server = create(load(args.underlay, args.core_console), args.output_dir, args.core_console,
-                            reference,peers,args.underlay if args.underlay.suffix.lower()==".pvprj" else None)
+                            reference,peers,args.underlay if args.underlay.suffix.lower()==".pvprj" else None,
+                            args.pvsol_return,args.return_sha256,backup)
         except Exception:
             parser.exit(2, "Check trusted underlay, units, available geometry and references.\n")
         server.run("stdio")

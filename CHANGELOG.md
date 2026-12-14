@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.0rc1
+
+- Identify overlapping roof exclusions and expose the reasons and remaining uncertainty.
+- Export a calibrated proposal, a separate PVPRJ review copy and read saved frames back into CAD.
+- Import complete PV Manager string trees, audit saved 3D assignments and rebuild return schedules.
+
 ## 0.8.0rc1
 
 - Add a dedicated underlay mode for native DWG copies, DXF and PVPRJ dimension frames.

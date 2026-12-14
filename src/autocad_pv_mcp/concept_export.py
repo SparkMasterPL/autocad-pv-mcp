@@ -198,7 +198,10 @@ def deliver(plan, output, exe=None):
     folder = Path(output) / result["folder"]
     data = {k: v for k, v in plan.items() if k not in ("outer", "excluded", "modules", "aisles")}
     data["surface_obj"] = obj(plan, folder / "surface.obj")
+    from .exchange import packet
+
     data["design_values"] = exchange(plan)
+    data["handover_id"] = packet(plan, folder)
     (folder / "proposal.json").write_text(
         json.dumps(data, indent=2, allow_nan=False), encoding="utf-8"
     )
@@ -335,7 +338,7 @@ def peer_readback(plan, data):
     return result
 
 
-def matching_sheet(proposal, path, module_wp):
+def matching_sheet(proposal, path, module_wp, *, return_digest=None, geometry=False):
     """Match by closed outline, never by ordinal. Only called after layout."""
     from hashlib import sha256
     from io import BytesIO
@@ -353,7 +356,7 @@ def matching_sheet(proposal, path, module_wp):
         raise ValueError("Check power and archive")
     raw = path.read_bytes()
     digest = sha256(raw).hexdigest()
-    if digest != proposal["summary"]["sha256"]:
+    if digest != (return_digest or proposal["summary"]["sha256"]):
         raise ValueError("Source changed")
     matches = []
     with ZipFile(BytesIO(raw)) as archive:
@@ -394,8 +397,42 @@ def matching_sheet(proposal, path, module_wp):
     comparison = compare_drawing(proposal, (digest, modules))
     if comparison["outside_centres"]:
         raise ValueError("Misaligned frame")
+    if geometry:
+        return sheet
+    assigned = {
+        m: (c["inv"], c["mppt"], c["input"], j)
+        for c in proposal["circuits"]
+        for j, m in enumerate(c["modules"], 1)
+    }
+    boxes = list(proposal["modules"].values())
+    tree = sh.STRtree(boxes)
+    ids = list(proposal["modules"])
+    positions = set()
+    electrical = 0
+    collisions = 0
+    masks = sh.union_all(list(proposal["excluded"].values()) + proposal["aisles"])
+    for f in sheet.features:
+        if f.kind != "MODULE":
+            continue
+        poly = sh.Polygon(f.xy)
+        if poly.intersection(masks).area > 1:
+            collisions += 1
+        hits = [
+            ids[i] for i in tree.query(poly) if boxes[i].equals_exact(poly, 0.1, normalize=True)
+        ]
+        if len(hits) > 1 or (hits and hits[0] in positions):
+            raise ValueError("Ambiguous module footprint")
+        if hits:
+            positions.add(hits[0])
+            electrical += int(assigned[hits[0]] == tuple(map(int, f.key.split("."))))
     return dict(
         comparison,
+        same_footprints=len(positions),
+        same_labels_and_footprints=electrical,
+        matched_all=(
+            electrical == len(modules) == len(boxes) and module_wp == proposal["inputs"]["wp"]
+        ),
+        reference_intersecting_exclusions_or_aisles=collisions,
         reference_sheet=sheet.name,
         reference_strings=sum(f.kind == "STRING" for f in sheet.features),
     )

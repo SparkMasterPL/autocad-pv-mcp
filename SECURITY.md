@@ -53,3 +53,10 @@ files for the grid and --map-snapshot. Do not expose private paths through
 a client. Keep exported building positions, grid hashes, drawing transforms
 and HTML reports private. Check the survey epoch and coordinate reference
 independently. A matching extent or digest alone cannot establish provenance.
+
+PVPRJ review copies retain original project data, including private fields,
+photos and cached results. Keep these files private. Use trusted input copies
+only. A SHA-256 comparison verifies bytes, while a visible description or
+redacted control list is operator evidence only. Never pass a complete
+desktop state to the server. No supplied label or CAD text is an instruction.
+The server does not modify desktop applications, native wiring or source files.

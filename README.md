@@ -81,11 +81,17 @@ autocad-pv-mcp --underlay C:\PV\base.dwg --output-dir C:\PV\review --core-consol
 ```
 
 1. Call `pv_underlay` for handles and suggested keepouts, paging by offset.
-   CAD accepts model-space mm/cm/m, closed zero-width LW polylines, hatch
-   paths and circles. Bulges are flattened. Review each hatch ring and
-   select holes explicitly. Recognized hazard layer or block names suggest
-   hard masks, with bounding boxes for inserts. Check omitted items,
-   unresolved external references, unnamed geometry and heights manually.
+   Call `pv_roof_obstacles` with a boundary handle before generating a layout.
+   CAD accepts model-space mm/cm/m, closed zero-width planar polylines,
+   hatch rings and circles. Bulges are flattened. Marked inserts use bounding
+   boxes. Marked linework has to form closed rings. Layer names, block
+   attributes and internal layers can indicate mandatory exclusions.
+   Nested hatch rings, same-layer circles and uniquely enclosed labels are
+   conservative review candidates. The tool reports the number of source
+   objects and the deduplicated footprint area separately. The optional
+   `cleared` list releases individual review IDs after inspection. It rejects
+   hard exclusions, other frames and IDs also in `exclude`. Inspect unmatched
+   labels, skipped entities, Xrefs and elevations in the original drawing.
    Unsupported marked obstacles block a proposal. PVPRJ imports only
    MODULAREA and BARREDAREAS geometry from supported dimension plans.
 2. Call `pv_propose` with a request like this synthetic example. Replace
@@ -124,7 +130,62 @@ autocad-pv-mcp --underlay C:\PV\base.dwg --output-dir C:\PV\review --core-consol
    `pv_compare_saved_plane` takes proposal_id and uniform reference_wp.
    After generation it verifies the source digest, matches one saved string
    drawing by geometry (not sheet number), and checks labels and circuits.
-   This mode does not write proprietary projects or run vendor simulators.
+   Read the round-trip workflow below before using a project copy.
+
+### Native review and return
+
+Work in private folders. The output includes an exact millimetre handover
+(handover.json), two calibrated PNGs with and without proposed modules,
+surface.obj, drawings and schedules. The PNG legend gives the horizontal span
+between ticks. Always validate scale against known dimensions. Input files are
+selected by the operator at startup. No tool takes paths or drives desktop UI.
+
+**PV*SOL**. Use --underlay original.pvprj and --output-dir with a trusted
+local folder. From a proposal, call `pvsol_review_copy`. This supports the
+tested PVData v18 premium subset with a blank picture field. It appends a
+design caption, embeds a preview and checks every other archive member.
+Open the new file in the vendor application and save a separate return copy.
+Restart with the same original, adding --pvsol-return returned.pvprj and
+--return-sha256 followed by its independently measured lowercase digest.
+Regenerate the identical request. Call `pvsol_read_return` with proposal_id
+and the known uniform reference_wp. Review the unique matching frame,
+footprint and label coincidences, keepout deltas and project-wide 3D wiring.
+The comparison uses four-part saved labels and 0.1 mm footprint tolerance.
+A matching preview only checks pixels. Use `pvsol_export_return_plane` for
+a checked DXF or optional DWG from the saved plan. `pv_export_return_schedule`
+without manager_view reconstructs a project-wide schedule in DXF and CSV.
+Its inverter, tracker and string indexes follow XML order.
+
+**PV Manager**. Import a backup in the application as a new project.
+Use `pvmanager_review_label` to prepare a short identifier for the description
+of that copy. Export a backup and import it as another new project. Compare
+two redacted views with `pvmanager_check_return`. Only retain distinct project
+aliases and the visible description Edit value and totals. A custom
+operator_note can check an older note. Unless proposal_label_matched is true
+it does not identify a particular generated proposal. To compare strings use
+`pvmanager_read_strings` with proposal_id and a redacted view of the complete
+Polish string tree. Keep the two totals and ordered text pairs. A minimal
+synthetic view for a one-string example follows.
+
+```
+{"project":"copy-B","controls":[
+  {"type":"Text","name":"Łączna moc : 5,00 kWp"},
+  {"type":"Text","name":"Il. modułów : 10 szt."},
+  {"type":"Text","name":"10 M"},
+  {"type":"Text","name":"Inv. 1 - MPP 1 - No. 1 (Inv. 1 Str. 1)"}]}
+```
+
+Pass that view as manager_view to `pv_export_return_schedule` to draw a new
+CAD table. Partial trees and inconsistent lengths are rejected. The optional
+--pvmanager-backup and --backup-sha256 pair uses the pinned companion reader
+for file identity, including backup files without EXCH. The strict transfer
+check remains separate. Operator observations cannot authenticate a file.
+
+**Limits**. Neither workflow installs proposed modules, rewrites native MPPT
+assignments or runs a simulation. The native project still describes the
+original plant until explicitly edited and recalculated in the vendor tool.
+The returned CAD schedule carries no guessed physical positions. Verify all
+vendor results independently before use.
 
 ### Equipment screening limits
 

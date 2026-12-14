@@ -28,6 +28,7 @@ class Request(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, allow_inf_nan=False)
     boundary: Handle
     exclude: list[Handle] = Field(default_factory=list, max_length=256)
+    cleared: list[Handle] = Field(default_factory=list, max_length=256)
     manual: list[list[XY]] = Field(default_factory=list, max_length=64)
     module: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9 ._-]{0,62}$")
     wp: int = Field(strict=True, gt=0, le=2000)
@@ -343,7 +344,10 @@ def routing(mesh, modules, equipment, req, angle):
 def propose(source, req):
     from .underlay import checked
 
-    outer, excluded = source.plane(req.boundary, req.exclude)
+    from .obstacles import describe
+
+    outer, excluded = source.plane(req.boundary, req.exclude, req.cleared)
+    report = describe(source, req.boundary)
     for i, coords in enumerate(req.manual):
         excluded["manual" + str(i)] = checked(Polygon(coords))
     zones = list(excluded.values())
@@ -370,6 +374,10 @@ def propose(source, req):
         "Screening only. Verify loads, tilt, shading, access, protection, currents, drop and supports.",
         "LINK lengths are centreline distances. Shared XY is not a tray order.",
     ]
+    if any(v["review"] for v in report["obstacles"]):
+        warnings.append("Review geometric and text-based exclusions, including any released by ID.")
+    if report["unresolved_count"]:
+        warnings.append("Unmatched obstacle labels require manual review.")
     if aisles:
         warnings.append("Keep aisles clear of modules. Check all cable crossings separately.")
     if equipment["dc_ac"] < 0.8:
@@ -390,6 +398,8 @@ def propose(source, req):
         sha256=source.digest,
         boundary=req.boundary,
         exclusions=list(excluded),
+        obstacle_review=report,
+        cleared=req.cleared,
         aisles=len(aisles),
         modules=len(modules),
         dc_kwp=len(modules) * req.wp / 1000,
