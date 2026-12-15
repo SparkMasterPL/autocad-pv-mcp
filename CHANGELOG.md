@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.0rc1
+
+- Search a reviewed, time-limited local supplier snapshot. Keep listing prices, verified unit prices, whole-pack prices and warehouse counts separate.
+- Consolidate repeated SKUs before applying order minima and optional whole-pack rounding. Report surplus and withhold the goods subtotal for incomplete baskets.
+- Report overlapping roof exclusions around ambiguous annotations. Keep all geometry and unresolved warnings.
+- Reject duplicate keys in JSON supply profiles. Existing profiles with unique keys require no migration.
+
 ## 0.10.0rc1
 
 - Add opt-in trusted catalog ingestion and exact part pricing for underlay proposals.

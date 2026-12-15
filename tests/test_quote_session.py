@@ -1,4 +1,5 @@
 import asyncio
+from datetime import datetime, timedelta, timezone
 import json
 from pathlib import Path
 import tempfile
@@ -58,9 +59,20 @@ class QuoteSession(unittest.TestCase):
                 scope_reviewed=True, cables={k: dict(sku="wire", factor=1) for k in ("DC", "AC")}
             )
             cfg = Path(tmp) / "scope.json"
+            now = datetime.now(timezone.utc)
+            raw = json.dumps(dict(
+                vendor="LocalExample", observed=now.isoformat(),
+                items=[dict(article="010", name="Demo", minimum=1, stock=3, net_piece="9")]
+            )).encode()
+            (Path(tmp) / "sample.json").write_bytes(raw)
+            snapshot = dict(file="sample.json", sha256=sha256(raw).hexdigest(), rows=1,
+                            approved=True, vendor="LocalExample",
+                            valid_until=(now + timedelta(hours=1)).isoformat(),
+                            mappings=[dict(sku="Test", article="010", name="Demo")])
             cfg.write_text(
                 json.dumps(
-                    dict(sources=sources, margin_pct="17", bills={fingerprint(plan): reviewed})
+                    dict(sources=sources, snapshot=snapshot, margin_pct="17",
+                         bills={fingerprint(plan): reviewed})
                 ),
                 encoding="utf-8",
             )
@@ -95,6 +107,10 @@ class QuoteSession(unittest.TestCase):
                     result = await call("pv_propose", request=spec(key).model_dump())
                     token = result["proposal_id"]
                     self.assertEqual((await call("pv_supplier_catalog"))["total"], 3)
+                    snap = await call("pv_supplier_snapshot", query="010")
+                    self.assertEqual(snap["matches"], 1)
+                    basket = await call("pv_supplier_basket", items=[dict(sku="Test", quantity=2)])
+                    self.assertEqual(basket["goods_pln"], "18.00")
                     self.assertEqual(len((await call("pv_price_history", sku="wire"))["prices"]), 1)
                     self.assertEqual(
                         (await call("pv_supplier_compare", sku="wire", unit="m", quantity="6"))[
@@ -107,4 +123,5 @@ class QuoteSession(unittest.TestCase):
                     exported = await call("pv_export_offer", proposal_id=token)
                     content = (Path(tmp) / exported["file"]).read_text(encoding="utf-8")
                     self.assertNotIn("ConfidentialShop", content)
+                    self.assertNotIn("LocalExample", content)
                     self.assertIn("Wartość netto", content)

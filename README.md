@@ -18,6 +18,9 @@ include a 4 MWp example and native coordinate checks.
 [Google Maps pins and Geoportal](#google-maps-pins-and-polish-geoportal-buildings) add optional Polish building measurements and CAD export.
 
 See the optional [private supplier workflow](SUPPLY.md) for catalog imports, price history and reviewed client drafts.
+An optional [local shop snapshot](SUPPLY.md#local-shop-snapshot) adds two read-only MCP tools.
+Search observed prices and stock, then check an exact goods basket including any spare pieces
+from order minima or whole packs. All examples use synthetic data.
 
 ## Try it in a minute
 
@@ -84,6 +87,10 @@ autocad-pv-mcp --underlay C:\PV\base.dwg --output-dir C:\PV\review --core-consol
 
 1. Call `pv_underlay` for handles and suggested keepouts, paging by offset.
    Call `pv_roof_obstacles` with a boundary handle before generating a layout.
+   The `label_groups` field identifies unresolved label handles that fall inside multiple
+   exclusions. It reports the area of their clipped union in square metres and preserves
+   the review requirement. Annotation text stays local. Review up to 100 groups per response.
+   Groups above 32 shapes report only the handle, count and review flag.
    CAD accepts model-space mm/cm/m, closed zero-width planar polylines,
    hatch rings and circles. Bulges are flattened. Marked inserts use bounding
    boxes. Marked linework has to form closed rings. Layer names, block

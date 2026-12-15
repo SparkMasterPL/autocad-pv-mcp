@@ -72,6 +72,32 @@ def suspects(source, key):
     }
 
 
+def label_groups(source, outer, hits):
+    """Report ambiguous containment without relaxing a single exclusion or revealing text."""
+    groups = []
+    if not hits or not source.unplaced:
+        return groups
+    keys = sorted(hits)
+    tree = sh.STRtree([source.boundaries[k] for k in keys])
+    for handle, point in source.unplaced:
+        if not outer.covers(point):
+            continue
+        indices = tree.query(point, predicate="intersects")
+        if len(indices) < 2:
+            continue
+        members = sorted(keys[i] for i in indices)
+        if len(members) > 32:
+            groups.append(dict(handle=handle, count=len(members), review=True))
+        else:
+            combined = sh.union_all([source.boundaries[k] for k in members])
+            groups.append(dict(handle=handle, count=len(members), members=members,
+                               union_m2=round(combined.intersection(outer).area / 1e6, 3),
+                               review=True))
+        if len(groups) == 100:
+            break
+    return groups
+
+
 def describe(source, key):
     if key in source.hazards:
         raise ValueError("Select a roof")
@@ -94,6 +120,7 @@ def describe(source, key):
         skipped=len(source.skipped),
         unresolved_labels=unplaced[:100],
         unresolved_count=len(unplaced),
+        label_groups=label_groups(source, outer, hits),
         total=len(hits),
         obstacles=[
             dict(

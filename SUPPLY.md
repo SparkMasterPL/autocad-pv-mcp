@@ -4,7 +4,7 @@ This optional mode is for an internal operator. Keep supplier exports, underlays
 
 ## Run
 
-Start `autocad-pv-mcp --underlay roof.dxf --supply private/inputs.json --output-dir private/drafts` with an existing private output directory. Supply profiles are operator-owned and loaded at process startup. Provide only trusted files, bounded in size, with a matching SHA-256 digest. Reload the server after changing the profile or its sources. Removing the supply argument removes all five tools.
+Start `autocad-pv-mcp --underlay roof.dxf --supply private/inputs.json --output-dir private/drafts` with an existing private output directory. Supply profiles are operator-owned and loaded at process startup. Provide only trusted files, bounded in size, with a matching SHA-256 digest. Reload the server after changing the profile or its sources. Removing the supply argument removes all purchasing tools.
 
 1. Export an account-specific net price list. Normalize it into a supported format and verify the units, tax basis, freight, expiry date and model codes. Use literal text for product codes with leading zeros.
 2. Keep every accepted revision and reference it in the profile. A SHA-256 protects the bytes only. A trusted operator reviews the interpretation and approves active products, rates and terms. A document cannot approve itself.
@@ -48,3 +48,61 @@ Replace all placeholders and verify all terms. File names are relative to the pr
 ```
 
 All examples are fictitious. Cable factors, stock, margins and prices must be reviewed independently for each job.
+
+## Local shop snapshot
+
+Enable the two extra read-only tools by adding a `snapshot` object to the supply profile.
+The operator normalizes one vendor's local export, checks identity, piece units, discounts,
+stock and net PLN prices and records the actual observation time. No portal login or live
+refresh is included. Keep both files in a private directory on the same machine.
+
+Example `shop.json` with synthetic values
+
+```json
+{
+  "vendor": "Example",
+  "observed": "2032-01-01T10:00:00+00:00",
+  "items": [
+    {"article":"010","name":"Example panel","display_pln":"60","net_piece":"70",
+     "full_pack_piece":"60","pack":4,"minimum":2,"stock":8,"online":12}
+  ]
+}
+```
+
+Example profile for a snapshot session
+
+```json
+{
+  "sources": [],
+  "snapshot": {
+    "file": "shop.json", "sha256": "<reviewed SHA-256>", "vendor": "Example",
+    "rows": 1, "approved": true, "valid_until": "2032-01-01T11:00:00+00:00",
+    "mappings": [
+      {"sku":"Panel","article":"010","name":"Example panel","whole_packs":true}
+    ]
+  }
+}
+```
+
+Use the SHA-256 of the exact JSON bytes. Choose timezone-aware timestamps at most
+24 hours apart. The example dates illustrate the format. A real observation must
+be current at the time of the basket call. The file is limited to 32 MB and 50,000
+unique articles. Each approved project SKU maps to one distinct article and its exact
+reviewed name. Restart the server after replacing the approved snapshot.
+
+1. Call `pv_supplier_snapshot` with `{"query":"panel","offset":0,"limit":20,"in_stock":true}`.
+   Search matches all words in the article and name. The maximum page size is 50.
+   Check `fresh` on every response. Historical data remains searchable.
+2. Use `stock` for the exact local warehouse count, or `stock_gt` for a strict lower
+   bound. Both can match the positive stock filter. Only exact stock qualifies for
+   costing. The separate `online` count and optional ISO `delivery_date` are informational.
+3. Call `pv_supplier_basket` with `{"items":[{"sku":"Panel","quantity":3},{"sku":"Panel","quantity":2}]}`.
+   The example requires five pieces and orders eight at 60 PLN each, leaving three
+   spares. Each request accepts at most 100 lines. A positive integer `minimum` and
+   a verified `net_piece` after supplier discounts are required. The optional profile
+   setting `whole_packs` defaults to false. Only exact multiples of `pack` qualify
+   for `full_pack_piece`. The catalog value `display_pln` never supplies a unit cost.
+4. If any line is unverified, unavailable or outside the observation interval, the
+   basket returns a null subtotal. Successful results cover goods only, before delivery,
+   taxes and selling terms. The snapshot cannot supply a price to `pv_export_offer`.
+   Use the reviewed ledger workflow above for complete quotes.

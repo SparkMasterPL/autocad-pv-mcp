@@ -134,12 +134,16 @@ td+td,th+th{{text-align:right}}table{{border-collapse:collapse;width:100%}}</sty
 
 
 def load_supply(path: Path):
+    from .snapshot import Snapshot, unique
+
     if path.stat().st_size > 1_000_000:
         raise ValueError("Profile limit")
-    config = json.loads(path.read_text(encoding="utf-8-sig"))
+    config = json.loads(path.read_text(encoding="utf-8-sig"), object_pairs_hook=unique)
     book = Ledger()
     for item in config["sources"]:
         book.ingest(path.resolve().parent, item)
+    if "snapshot" in config:
+        book.snapshot = Snapshot(path.resolve().parent, config["snapshot"])
     return book, config
 
 
@@ -156,6 +160,11 @@ def attach(server, find, output, bundle):
         if len(text) > 150000:
             raise ToolError("Large result. Narrow the catalog outside MCP.")
         return text
+
+    if hasattr(ledger, "snapshot"):
+        from .snapshot import attach as attach_snapshot
+
+        attach_snapshot(server, ledger.snapshot, response, READ)
 
     @server.tool(annotations=READ, structured_output=False)
     def pv_supplier_catalog(query: str = "", offset: int = 0, limit: int = 20) -> str:
